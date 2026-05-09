@@ -1,11 +1,43 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Lock, Mail, Bell, DollarSign, Eye, EyeOff, Shield, Building, CreditCard, FileText, Globe } from 'lucide-react';
-import { accService } from '../../../API';
+import { accountsApi } from '../../../api/accounts.api';
 import { useAuth } from '../../../contexts/AuthContext';
-import ApiModeSwitch from '../../../components/ApiModeSwitch';
+import { 
+    useInstructorProfile, 
+    usePayoutSettings, 
+    useNotificationSettings, 
+    usePrivacySettings 
+} from '../../../hooks/useInstructorSettings';
 
 const InstructorSettings: React.FC = () => {
     const { user } = useAuth();
+    
+    // Use real API hooks
+    const { profile, loading: profileLoading, updateProfile } = useInstructorProfile();
+    const { settings: payoutSettings, loading: payoutLoading, updateSettings: updatePayoutSettings } = usePayoutSettings();
+    const { settings: notificationSettings, loading: notificationLoading, updateSettings: updateNotificationSettings } = useNotificationSettings();
+    const { settings: privacySettings, loading: privacyLoading, updateSettings: updatePrivacySettings } = usePrivacySettings();
+    
+    // Local state for form inputs
+    const [profileForm, setProfileForm] = useState({
+        displayName: '',
+        bio: '',
+        expertise: [] as string[],
+        teachingExperience: '',
+        education: '',
+        website: '',
+        linkedin: '',
+    });
+
+    const [payoutForm, setPayoutForm] = useState({
+        bankName: '',
+        accountNumber: '',
+        accountHolder: '',
+        taxId: '',
+        paymentSchedule: 'monthly' as 'weekly' | 'monthly' | 'quarterly',
+    });
+    
+    // Password change state
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -13,45 +45,43 @@ const InstructorSettings: React.FC = () => {
     const [passwordError, setPasswordError] = useState('');
     const [passwordSuccess, setPasswordSuccess] = useState('');
 
-    const [profileSettings, setProfileSettings] = useState({
-        displayName: 'John Doe',
-        bio: 'Experienced web developer with 10+ years of teaching experience.',
-        expertise: ['Web Development', 'JavaScript', 'React', 'Node.js'],
-        teachingExperience: '10',
-        education: 'Master of Computer Science',
-        website: 'https://johndoe.com',
-        linkedin: 'https://linkedin.com/in/johndoe',
-    });
+    // Update form when data loads
+    React.useEffect(() => {
+        if (profile) {
+            setProfileForm({
+                displayName: profile.displayName || '',
+                bio: profile.bio || '',
+                expertise: profile.expertise || [],
+                teachingExperience: profile.teachingExperience || '',
+                education: profile.education || '',
+                website: profile.website || '',
+                linkedin: profile.linkedin || '',
+            });
+        }
+    }, [profile]);
 
-    const [payoutSettings, setPayoutSettings] = useState({
-        bankName: 'Vietcombank',
-        accountNumber: '1234567890',
-        accountHolder: 'JOHN DOE',
-        taxId: '0123456789',
-        paymentSchedule: 'monthly',
-    });
-
-    const [notificationSettings, setNotificationSettings] = useState({
-        emailOnEnrollment: true,
-        emailOnReview: true,
-        emailOnPayment: true,
-        emailOnQuestion: true,
-        pushOnEnrollment: true,
-        pushOnReview: false,
-    });
-
-    const [privacySettings, setPrivacySettings] = useState({
-        showEmail: false,
-        showPhone: false,
-        allowMessages: true,
-    });
+    React.useEffect(() => {
+        if (payoutSettings) {
+            setPayoutForm(payoutSettings);
+        }
+    }, [payoutSettings]);
 
     const handleToggle = (category: string, key: string) => {
         if (category === 'notification') {
-            setNotificationSettings(prev => ({ ...prev, [key]: !prev[key as keyof typeof prev] }));
+            const newSettings = { ...notificationSettings, [key]: !notificationSettings[key as keyof typeof notificationSettings] };
+            updateNotificationSettings({ [key]: newSettings[key as keyof typeof newSettings] });
         } else if (category === 'privacy') {
-            setPrivacySettings(prev => ({ ...prev, [key]: !prev[key as keyof typeof prev] }));
+            const newSettings = { ...privacySettings, [key]: !privacySettings[key as keyof typeof privacySettings] };
+            updatePrivacySettings({ [key]: newSettings[key as keyof typeof newSettings] });
         }
+    };
+
+    const handleSaveProfile = async () => {
+        await updateProfile(profileForm);
+    };
+
+    const handleSavePayoutSettings = async () => {
+        await updatePayoutSettings(payoutForm);
     };
 
     const handlePasswordChange = async () => {
@@ -90,7 +120,7 @@ const InstructorSettings: React.FC = () => {
         }
 
         try {
-            const response = await accService.changePassword(user.id, {
+            const response = await accountsApi.changePassword(user.id, {
                 old_password: trimmedCurrentPassword,
                 new_password: trimmedNewPassword,
             });
@@ -148,19 +178,21 @@ const InstructorSettings: React.FC = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">Tên hiển thị</label>
                             <input
                                 type="text"
-                                value={profileSettings.displayName}
-                                onChange={(e) => setProfileSettings({ ...profileSettings, displayName: e.target.value })}
+                                value={profileForm.displayName}
+                                onChange={(e) => setProfileForm({ ...profileForm, displayName: e.target.value })}
                                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                disabled={profileLoading}
                             />
                         </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">Giới thiệu</label>
                             <textarea
-                                value={profileSettings.bio}
-                                onChange={(e) => setProfileSettings({ ...profileSettings, bio: e.target.value })}
+                                value={profileForm.bio}
+                                onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
                                 rows={4}
                                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                disabled={profileLoading}
                             />
                         </div>
 
@@ -169,10 +201,11 @@ const InstructorSettings: React.FC = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Kinh nghiệm giảng dạy</label>
                                 <input
                                     type="number"
-                                    value={profileSettings.teachingExperience}
-                                    onChange={(e) => setProfileSettings({ ...profileSettings, teachingExperience: e.target.value })}
+                                    value={profileForm.teachingExperience}
+                                    onChange={(e) => setProfileForm({ ...profileForm, teachingExperience: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
                                     placeholder="Số năm"
+                                    disabled={profileLoading}
                                 />
                             </div>
 
@@ -180,9 +213,10 @@ const InstructorSettings: React.FC = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Học vấn</label>
                                 <input
                                     type="text"
-                                    value={profileSettings.education}
-                                    onChange={(e) => setProfileSettings({ ...profileSettings, education: e.target.value })}
+                                    value={profileForm.education}
+                                    onChange={(e) => setProfileForm({ ...profileForm, education: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={profileLoading}
                                 />
                             </div>
 
@@ -190,9 +224,10 @@ const InstructorSettings: React.FC = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Website</label>
                                 <input
                                     type="url"
-                                    value={profileSettings.website}
-                                    onChange={(e) => setProfileSettings({ ...profileSettings, website: e.target.value })}
+                                    value={profileForm.website}
+                                    onChange={(e) => setProfileForm({ ...profileForm, website: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={profileLoading}
                                 />
                             </div>
 
@@ -200,15 +235,20 @@ const InstructorSettings: React.FC = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-2">LinkedIn</label>
                                 <input
                                     type="url"
-                                    value={profileSettings.linkedin}
-                                    onChange={(e) => setProfileSettings({ ...profileSettings, linkedin: e.target.value })}
+                                    value={profileForm.linkedin}
+                                    onChange={(e) => setProfileForm({ ...profileForm, linkedin: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={profileLoading}
                                 />
                             </div>
                         </div>
 
-                        <button className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
-                            Lưu thay đổi
+                        <button 
+                            onClick={handleSaveProfile}
+                            disabled={profileLoading}
+                            className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {profileLoading ? 'Đang lưu...' : 'Lưu thay đổi'}
                         </button>
                     </div>
                 </div>
@@ -320,9 +360,10 @@ const InstructorSettings: React.FC = () => {
                                 </label>
                                 <input
                                     type="text"
-                                    value={payoutSettings.bankName}
-                                    onChange={(e) => setPayoutSettings({ ...payoutSettings, bankName: e.target.value })}
+                                    value={payoutForm.bankName}
+                                    onChange={(e) => setPayoutForm({ ...payoutForm, bankName: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={payoutLoading}
                                 />
                             </div>
 
@@ -335,9 +376,10 @@ const InstructorSettings: React.FC = () => {
                                 </label>
                                 <input
                                     type="text"
-                                    value={payoutSettings.accountNumber}
-                                    onChange={(e) => setPayoutSettings({ ...payoutSettings, accountNumber: e.target.value })}
+                                    value={payoutForm.accountNumber}
+                                    onChange={(e) => setPayoutForm({ ...payoutForm, accountNumber: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={payoutLoading}
                                 />
                             </div>
 
@@ -345,9 +387,10 @@ const InstructorSettings: React.FC = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-2">Chủ tài khoản</label>
                                 <input
                                     type="text"
-                                    value={payoutSettings.accountHolder}
-                                    onChange={(e) => setPayoutSettings({ ...payoutSettings, accountHolder: e.target.value })}
+                                    value={payoutForm.accountHolder}
+                                    onChange={(e) => setPayoutForm({ ...payoutForm, accountHolder: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={payoutLoading}
                                 />
                             </div>
 
@@ -360,9 +403,10 @@ const InstructorSettings: React.FC = () => {
                                 </label>
                                 <input
                                     type="text"
-                                    value={payoutSettings.taxId}
-                                    onChange={(e) => setPayoutSettings({ ...payoutSettings, taxId: e.target.value })}
+                                    value={payoutForm.taxId}
+                                    onChange={(e) => setPayoutForm({ ...payoutForm, taxId: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                    disabled={payoutLoading}
                                 />
                             </div>
                         </div>
@@ -370,9 +414,10 @@ const InstructorSettings: React.FC = () => {
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">Chu kỳ thanh toán</label>
                             <select
-                                value={payoutSettings.paymentSchedule}
-                                onChange={(e) => setPayoutSettings({ ...payoutSettings, paymentSchedule: e.target.value })}
+                                value={payoutForm.paymentSchedule}
+                                onChange={(e) => setPayoutForm({ ...payoutForm, paymentSchedule: e.target.value as 'weekly' | 'monthly' | 'quarterly' })}
                                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                                disabled={payoutLoading}
                             >
                                 <option value="weekly">Hàng tuần</option>
                                 <option value="monthly">Hàng tháng</option>
@@ -380,8 +425,12 @@ const InstructorSettings: React.FC = () => {
                             </select>
                         </div>
 
-                        <button className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
-                            Lưu thông tin thanh toán
+                        <button 
+                            onClick={handleSavePayoutSettings}
+                            disabled={payoutLoading}
+                            className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {payoutLoading ? 'Đang lưu...' : 'Lưu thông tin thanh toán'}
                         </button>
                     </div>
                 </div>
@@ -450,20 +499,6 @@ const InstructorSettings: React.FC = () => {
                     </div>
                 </div>
 
-                {/* API Mode Settings */}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                    <div className="flex items-center mb-6">
-                        <Globe className="w-6 h-6 text-green-600 mr-3" />
-                        <h2 className="text-xl font-bold text-gray-900">Chế độ API</h2>
-                    </div>
-
-                    <div className="space-y-4">
-                        <p className="text-sm text-slate-600">
-                            Chuyển đổi giữa chế độ Mock Data và Database thực tế
-                        </p>
-                        <ApiModeSwitch />
-                    </div>
-                </div>
             </div>
         </div>
     );

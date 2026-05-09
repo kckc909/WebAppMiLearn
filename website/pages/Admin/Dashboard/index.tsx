@@ -1,10 +1,10 @@
-﻿import StatCard from '../../../components/StatCard';
+﻿import React, { useState, useEffect } from 'react';
+import StatCard from '../../../components/data_screen/StatCard';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Users, BookOpen, DollarSign } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useRecentAdminActivities } from '../../../hooks/useAdminActivities';
+import { adminApi } from '../../../api/admin.api';
 
-// Static chart data (UI constants, not from DB)
 const revenueChartData = [
     { name: 'Jan', revenue: 4000 },
     { name: 'Feb', revenue: 3000 },
@@ -30,7 +30,28 @@ const getTimeAgo = (dateString: string) => {
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
-    const { data: activities, loading, error } = useRecentAdminActivities(10);
+    const [activities, setActivities] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchActivities = async () => {
+            try {
+                const response = await adminApi.getRecentActivities(10);
+                if (response.success) {
+                    setActivities(response.data);
+                } else {
+                    setError(response.error);
+                }
+                setLoading(false);
+            } catch (err) {
+                setError('Failed to fetch activities');
+                setLoading(false);
+            }
+        };
+
+        fetchActivities();
+    }, []);
 
     const getTitle = (type: string) => {
         switch (type) {
@@ -86,12 +107,12 @@ export default function AdminDashboard() {
                         <h3 className="text-lg font-bold mb-4">Recent Activities</h3>
                         <div className="space-y-4">
                             {loading ? (
-                                <div className="text-center text-gray-500">�ang t?i...</div>
+                                <div className="text-center text-gray-500">Đang tải...</div>
                             ) : error ? (
                                 <div className="text-center text-red-500">{error}</div>
                             ) : (
                                 <div>
-                                    {activities.map((item) => (
+                                    {activities?.map((item) => (
                                         <div
                                             key={item.id}
                                             onClick={handleClick}

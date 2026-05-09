@@ -1,105 +1,65 @@
-/**
- * HOOKS: useAccounts
- * Custom hooks for Accounts API
- */
 
-import { useState, useCallback } from 'react';
-import { accService } from '../API';
-import type { ApiResponse } from '../API';
-import type { Account, LoginResponse } from '../API/interfaces/IAccountsApi';
+import { accountsApi } from '@/api/accounts.api';
+import { Account } from '@/types/types';
+import { useEffect, useState } from 'react';
 
-/**
- * Hook for managing accounts list with CRUD operations
- * Used by: SuperAdmin/UsersManagement
- * 
- * Returns:
- * - accounts: Account[] - List of accounts
- * - loading: boolean - Loading state
- * - error: string | null - Error message
- * - fetchAccounts: (params?) => Promise<void> - Fetch accounts
- * - createAccount: (data) => Promise<ApiResponse> - Create new account
- * - updateAccount: (id, data) => Promise<ApiResponse> - Update account
- * - deleteAccount: (id) => Promise<ApiResponse> - Delete account (soft delete)
- */
-export function useAccounts(params?: { role?: number; status?: number }) {
+export const useAccounts = () => {
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // Fetch all accounts
-    const fetchAccounts = useCallback(async (fetchParams?: { role?: number; status?: number }) => {
+    const fetchAccounts = async () => {
         setLoading(true);
-        setError(null);
         try {
-            const response = await accService.getAll(fetchParams || params);
+            const response = await accountsApi.getAll();
             if (response.success) {
-                setAccounts(response.data);
+                setAccounts(response.data || []);
+                setError(null);
             } else {
                 setError(response.error || 'Failed to fetch accounts');
+                setAccounts([]);
             }
         } catch (err: any) {
-            setError(err.message || 'An error occurred');
+            setError(err.message || 'Failed to fetch accounts');
+            setAccounts([]);
         } finally {
             setLoading(false);
         }
-    }, [params]);
+    };
 
-    // Create account
-    const createAccount = useCallback(async (data: any) => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.register(data);
-            if (!response.success) {
-                setError(response.error || 'Failed to create account');
-                throw new Error(response.error);
-            }
-            return response;
-        } catch (err: any) {
-            setError(err.message || 'An error occurred');
-            throw err;
-        } finally {
-            setLoading(false);
-        }
+    useEffect(() => {
+        fetchAccounts();
     }, []);
 
-    // Update account
-    const updateAccount = useCallback(async (id: number, data: any) => {
-        setLoading(true);
-        setError(null);
+    const createAccount = async (accountData: Partial<Account>) => {
         try {
-            const response = await accService.updateProfile(id, data);
-            if (!response.success) {
-                setError(response.error || 'Failed to update account');
-                throw new Error(response.error);
-            }
+            const response = await accountsApi.create(accountData);
+            await fetchAccounts(); // Refresh list
             return response;
         } catch (err: any) {
-            setError(err.message || 'An error occurred');
-            throw err;
-        } finally {
-            setLoading(false);
+            throw new Error(err.message || 'Failed to create account');
         }
-    }, []);
+    };
 
-    // Delete account (hard delete - cascade delete all related data)
-    const deleteAccount = useCallback(async (id: number) => {
-        setLoading(true);
-        setError(null);
+    const updateAccount = async (id: number, accountData: Partial<Account>) => {
         try {
-            const response = await accService.delete(id);
-            if (!response.success) {
-                setError(response.error || 'Failed to delete account');
-                throw new Error(response.error);
-            }
+            const response = await accountsApi.update(id, accountData);
+            await fetchAccounts(); // Refresh list
             return response;
         } catch (err: any) {
-            setError(err.message || 'An error occurred');
-            throw err;
-        } finally {
-            setLoading(false);
+            throw new Error(err.message || 'Failed to update account');
         }
-    }, []);
+    };
+
+    const deleteAccount = async (id: number) => {
+        try {
+            const response = await accountsApi.delete(id);
+            await fetchAccounts(); // Refresh list
+            return response;
+        } catch (err: any) {
+            throw new Error(err.message || 'Failed to delete account');
+        }
+    };
 
     return {
         accounts,
@@ -109,232 +69,55 @@ export function useAccounts(params?: { role?: number; status?: number }) {
         createAccount,
         updateAccount,
         deleteAccount,
+        refetch: fetchAccounts
     };
-}
+};
 
-/**
- * Hook for getting account by ID
- * Simple read-only hook
- */
-export function useAccountById(id: number) {
-    const [data, setData] = useState<any>(null);
+export const useAccount = (id: number) => {
+    const [account, setAccount] = useState<Account | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const fetchAccount = async () => {
         setLoading(true);
-        setError(null);
         try {
-            const response = await accService.getById(id);
+            const response = await accountsApi.getById(id);
             if (response.success) {
-                setData(response.data);
+                setAccount(response.data);
+                setError(null);
             } else {
                 setError(response.error || 'Failed to fetch account');
+                setAccount(null);
             }
         } catch (err: any) {
-            setError(err.message || 'An error occurred');
+            setError(err.message || 'Failed to fetch account');
+            setAccount(null);
         } finally {
             setLoading(false);
         }
     };
 
-    return { data, loading, error, refetch: fetchAccount };
-}
+    useEffect(() => {
+        if (id) {
+            fetchAccount();
+        }
+    }, [id]);
 
-/**
- * Hook for login
- */
-export function useLogin() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const login = async (emailOrUsername: string, password: string): Promise<ApiResponse<LoginResponse>> => {
-        setLoading(true);
-        setError(null);
+    const updateAccountData = async (accountData: Partial<Account>) => {
         try {
-            const response = await accService.login(emailOrUsername, password);
-            if (!response.success) {
-                setError(response.error || 'Login failed');
-            }
+            const response = await accountsApi.update(id, accountData);
+            await fetchAccount(); // Refresh data
             return response;
         } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null as any,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
+            throw new Error(err.message || 'Failed to update account');
         }
     };
 
-    return { login, loading, error };
-}
-
-/**
- * Hook for register
- */
-export function useRegister() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const register = async (data: {
-        name: string;
-        username: string;
-        email: string;
-        password: string;
-    }): Promise<ApiResponse<any>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.register(data);
-            if (!response.success) {
-                setError(response.error || 'Registration failed');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
+    return {
+        account,
+        loading,
+        error,
+        updateAccount: updateAccountData,
+        refetch: fetchAccount
     };
-
-    return { register, loading, error };
-}
-
-/**
- * Hook for email verification
- */
-export function useEmailVerification() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const sendVerificationCode = async (email: string): Promise<ApiResponse<any>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.sendEmailVerifyCode(email);
-            if (!response.success) {
-                setError(response.error || 'Failed to send verification code');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { sendVerificationCode, loading, error };
-}
-
-/**
- * Hook for checking if email/username exists
- */
-export function useCheckExists() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const checkExists = async (email: string, username: string): Promise<ApiResponse<any>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.isExists(email, username);
-            if (!response.success) {
-                setError(response.error || 'Failed to check');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { checkExists, loading, error };
-}
-
-/**
- * Hook for updating profile
- */
-export function useUpdateProfile() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const updateProfile = async (userId: number, profileData: any): Promise<ApiResponse<any>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.updateProfile(userId, profileData);
-            if (!response.success) {
-                setError(response.error || 'Failed to update profile');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { updateProfile, loading, error };
-}
-
-/**
- * Hook for forgot password
- * Requires both username and email to verify account existence
- */
-export function useForgotPassword() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const forgotPassword = async (username: string, email: string): Promise<ApiResponse<{ message: string }>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await accService.forgotPassword(username, email);
-            if (!response.success) {
-                setError(response.error || 'Không thể đặt lại mật khẩu');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'Đã xảy ra lỗi';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: { message: '' },
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { forgotPassword, loading, error };
-}
+};

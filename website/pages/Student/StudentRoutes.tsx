@@ -8,20 +8,18 @@ import CoursesPage from './Courses'
 import CourseDetailPage from './Courses/CourseDetail'
 import LessonPage from './Courses/Lesson/index'
 import StudentDashboard from './Dashboard/index'
-import BecomeInstructorPage from './BecomeInstructorPage'
-import AuthPage from './AuthPage'
-import ForgotPasswordPage from './ForgotPasswordPage'
-import AboutPage from './AboutPage'
+import BecomeInstructorPage from './BecomeInstructor'
+import AuthPage from './Auth'
+import ForgotPasswordPage from './ForgotPassword'
+import AboutPage from './About'
 import NotFoundPageAll from '../NotFoundPageAll';
 
 import Student_Checkout from "./CheckOut"
 import Student_Cart from "./Cart"
 import Student_Profile from "./Profile"
-import Schedule from "./MyClasses/Schedule"
 import StudentStats from "./Stats"
+import StudentAnalytics from "./Analytics"
 
-import MyClasses from './MyClasses'
-import ClassDetail from './MyClasses/ClassDetail'
 import MyCourses from './MyCourses'
 import Student_PaymentHistory from "./PaymentHistory"
 import Student_Certificates from './Certificates'
@@ -86,18 +84,15 @@ export default function StudentRoutes() {
                     <Route path={student_routes.home} element={<HomePage />} />
 
                     <Route path={student_routes.courses} element={<CoursesPage />} />
+                    <Route path={student_routes.auth} element={<AuthPage />} />
                     <Route path={student_routes.course_detail(':courseId')} element={<CourseDetailPage />} />
                     <Route path={student_routes.lesson(':courseId', ':lessonId')} element={<LessonPage />} />
-                    <Route path={student_routes.auth} element={<AuthPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path={student_routes.about} element={<AboutPage />} />
                     <Route path={student_routes.become_instructor} element={<BecomeInstructorPage />} />
 
                     <Route element={<Student_LoggedInLayout />}>
                         <Route path={student_routes.dashboard} element={<StudentDashboard />} />
-                        <Route path={student_routes.my_classes} element={<MyClasses />} />
-                        <Route path={student_routes.schedule} element={<Schedule />} />
-                        <Route path={student_routes.class_detail(':classId')} element={<ClassDetail />} />
                         <Route path={student_routes.my_courses} element={<MyCourses />} />
                         <Route path="cart" element={<Student_Cart />} />
                         <Route path={student_routes.checkout} element={<Student_Checkout />} />
@@ -106,9 +101,10 @@ export default function StudentRoutes() {
                         <Route path={student_routes.profile} element={<Student_Profile />} />
                         <Route path={student_routes.settings} element={<Student_Settings />}></Route>
                         <Route path={student_routes.stats} element={<StudentStats />}></Route>
+                        <Route path={student_routes.analytics} element={<StudentAnalytics />}></Route>
                     </Route>
-
                 </Route>
+
                 <Route path="*" element={<NotFoundPageAll />} />
             </Routes>
         </>

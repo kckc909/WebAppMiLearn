@@ -1,43 +1,49 @@
 /**
  * File structure configuration
- * Defines the organized folder structure for different file types
+ * Entity-based folder structure for organized file storage
+ * Structure: uploads/{entity}/{purpose}/{entity_id}/
  */
 export const FILE_STRUCTURE = {
-    videos: {
-        courses: 'videos/courses',
-        lessons: 'videos/lessons',
-        previews: 'videos/previews',
-        other: 'videos/other'
+    // User-related files
+    users: {
+        avatars: 'users/avatars',
+        verifications: 'users/verifications',
     },
-    images: {
-        avatars: 'images/avatars',
-        courses: 'images/courses',
-        classes: 'images/classes',
-        thumbnails: 'images/thumbnails',
-        banners: 'images/banners',
-        other: 'images/other'
+    // Course-related files
+    courses: {
+        thumbnails: 'courses/thumbnails',
+        previews: 'courses/previews',
+        materials: 'courses/materials',
     },
-    documents: {
-        pdfs: 'documents/pdfs',
-        assignments: 'documents/assignments',
-        materials: 'documents/materials',
-        certificates: 'documents/certificates',
-        other: 'documents/other'
+    // Lesson-related files
+    lessons: {
+        videos: 'lessons/videos',
+        audios: 'lessons/audios',
+        blocks: 'lessons/blocks',
     },
-    excels: {
-        reports: 'excels/reports',
-        data: 'excels/data',
-        other: 'excels/other'
+    // Exam-related files
+    exams: {
+        attachments: 'exams/attachments',
+        questions: 'exams/questions',
     },
-    audios: {
-        lessons: 'audios/lessons',
-        other: 'audios/other'
+    // Badge icons
+    badges: {
+        icons: 'badges/icons',
     },
-    archives: {
-        backups: 'archives/backups',
-        exports: 'archives/exports',
-        other: 'archives/other'
-    }
+    // Announcement attachments
+    announcements: {
+        attachments: 'announcements/attachments',
+    },
+    // System files
+    system: {
+        logos: 'system/logos',
+        banners: 'system/banners',
+        temp: 'system/temp',
+    },
+    // Others - for uncategorized files
+    others: {
+        files: 'others/files',
+    },
 };
 
 /**

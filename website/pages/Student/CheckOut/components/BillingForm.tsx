@@ -1,10 +1,18 @@
 ﻿import React from 'react';
-import { BillingInfo, FormErrors } from '../../../../hooks/student/useCheckoutForm';
+
+interface BillingInfo {
+    fullName: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    country: string;
+}
 
 interface BillingFormProps {
     billingInfo: BillingInfo;
-    errors: FormErrors;
-    onChange: (field: keyof BillingInfo, value: string) => void;
+    errors: Record<string, string>;
+    onChange: (field: string, value: string) => void;
 }
 
 export const BillingForm: React.FC<BillingFormProps> = ({ 

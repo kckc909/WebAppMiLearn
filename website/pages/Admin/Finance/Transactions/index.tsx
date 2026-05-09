@@ -1,6 +1,30 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Search, Download, CheckCircle, XCircle, Clock, Eye } from 'lucide-react';
-import { useTransactions } from '../../../../hooks/useTransactions';
+// Custom hook for transactions
+const useTransactions = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const refetch = async () => {
+        try {
+            setLoading(true);
+            // Mock transactions data for now - will be replaced with real API
+            const mockTransactions = [];
+            setData(mockTransactions);
+            setLoading(false);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch transactions');
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        refetch();
+    }, []);
+
+    return { data, loading, error, refetch };
+};
 
 const AdminTransactions: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');

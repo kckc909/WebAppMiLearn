@@ -1,11 +1,18 @@
 ﻿import React from 'react';
 import { Users } from 'lucide-react';
+import { useCourseDataManager } from '../../../../../hooks/useCourseDataManager';
 
 const InstructorCourseStudents: React.FC = () => {
-    const students = [
-        { id: 1, name: 'Nguyễn Văn A', email: 'nguyenvana@email.com', progress: 65, enrolledDate: '2024-01-15' },
-        { id: 2, name: 'Trần Thị B', email: 'tranthib@email.com', progress: 82, enrolledDate: '2024-02-20' },
-    ];
+    const { courseData } = useCourseDataManager(1); // Get course ID from params/router
+    
+    // Load students from course state instead of mock data
+    const students = courseData?.enrollments?.map(enrollment => ({
+        id: enrollment.student.id,
+        name: enrollment.student.full_name,
+        email: enrollment.student.email,
+        progress: enrollment.progress || 0,
+        enrolledDate: new Date(enrollment.created_at).toLocaleDateString('vi-VN')
+    })) || [];
 
     return (
         <div className="space-y-6">

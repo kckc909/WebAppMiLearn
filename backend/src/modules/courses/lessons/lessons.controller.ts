@@ -1,110 +1,109 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Put, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Lessons_Service } from "./lessons.service.js";
-import { LessonsCreateForm, LessonsUpdateForm } from "./lessons.dto.js";
-import { IdParam } from "../../../../types/types.pipe.js";
+import { Controller, Get, Post, Put, Delete, Param, Body, ParseIntPipe, Query } from '@nestjs/common';
+import { LessonsService } from './lessons.service.js';
+import { PracticeService } from './practice.service.js';
+import { ExamService } from './exam.service.js';
+import { CreateLessonDto, UpdateLessonDto, SubmitPracticeDto, SubmitExamDto } from './lessons.dto.js';
 
-@Controller('lessons')
+@Controller('api/lessons')
+export class LessonsController {
+  constructor(
+    private readonly lessonsService: LessonsService,
+    private readonly practiceService: PracticeService,
+    private readonly examService: ExamService,
+  ) {}
 
-export class Lessons_Controller {
-    constructor(
-        private readonly _service: Lessons_Service,
-    ) { }
+  @Get()
+  async getAllLessons() {
+    return this.lessonsService.findAll();
+  }
 
-    @Get()
-    async getAll() {
+  @Get('section/:sectionId')
+  async getLessonsBySectionId(@Param('sectionId', ParseIntPipe) sectionId: number) {
+    return this.lessonsService.findBySectionId(sectionId);
+  }
 
-        const lessons = await this._service.getAll();
+  @Get(':id')
+  async getLessonById(@Param('id', ParseIntPipe) id: number) {
+    return this.lessonsService.findById(id);
+  }
 
-        return { success: true, data: lessons };
+  @Post()
+  async createLesson(@Body() createLessonDto: CreateLessonDto) {
+    return this.lessonsService.create(createLessonDto);
+  }
 
-    }
+  @Put(':id')
+  async updateLesson(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateLessonDto: UpdateLessonDto,
+  ) {
+    return this.lessonsService.update(id, updateLessonDto);
+  }
 
-    @Get(':id')
-    async getById(@Param('id') id: string) {
+  @Delete(':id')
+  async deleteLesson(@Param('id', ParseIntPipe) id: number) {
+    return this.lessonsService.delete(id);
+  }
 
-        const lesson = await this._service.getById(Number(id))
+  // Practice endpoints
+  @Post(':id/practice/submit')
+  async submitPractice(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Body() body: { user_id: number; code: string; language: string },
+  ) {
+    const dto: SubmitPracticeDto = {
+      lesson_id: lessonId,
+      user_id: body.user_id,
+      code: body.code,
+      language: body.language,
+    };
+    return this.practiceService.submitPractice(dto);
+  }
 
-        return { success: true, data: lesson };
+  @Get(':id/practice/submissions')
+  async getPracticeSubmissions(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Query('user_id', ParseIntPipe) userId: number,
+  ) {
+    return this.practiceService.getUserSubmissions(userId, lessonId);
+  }
 
-    }
+  @Get(':id/practice/best')
+  async getBestPracticeSubmission(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Query('user_id', ParseIntPipe) userId: number,
+  ) {
+    return this.practiceService.getBestSubmission(userId, lessonId);
+  }
 
-    @Post()
-    async create(@Body() body: LessonsCreateForm) {
-        try {
-            const created = await this._service.create(body)
+  // Exam endpoints
+  @Post(':id/exam/submit')
+  async submitExam(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Body() body: { user_id: number; answers: Record<number, any>; time_spent?: number },
+  ) {
+    const dto: SubmitExamDto = {
+      lesson_id: lessonId,
+      user_id: body.user_id,
+      answers: body.answers,
+      time_spent: body.time_spent,
+    };
+    return this.examService.submitExam(dto);
+  }
 
-            return { success: true, data: created }
+  @Get(':id/exam/attempts')
+  async getExamAttempts(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Query('user_id', ParseIntPipe) userId: number,
+  ) {
+    return this.examService.getUserAttempts(userId, lessonId);
+  }
 
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
-
-    @Put(':id')
-    async update(@Param('id') id: string, @Body() body: LessonsUpdateForm) {
-        try {
-
-            const updated = await this._service.update(Number(id), body)
-
-            return { success: true, data: updated }
-
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
-
-    @Delete(':id')
-    async delete(@Param('id') id: string) {
-        try {
-            const deleted = await this._service.delete(Number(id))
-
-            return { success: true, data: deleted };
-
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
-
-    /**
-     * PUT /lessons/:id/layout
-     * Update layout_type for the draft version of a lesson
-     */
-    @Put(':id/layout')
-    async updateLayout(
-        @Param('id') id: string,
-        @Body() body: { layout_type: string }
-    ) {
-        try {
-            const updated = await this._service.updateLayout(Number(id), body.layout_type);
-            return { success: true, data: updated };
-        } catch (e) {
-            throw new BadRequestException("----- Error: ", e.message);
-        }
-    }
-
-    /**
-     * PUT /lessons/:id/preview
-     * Toggle preview status for a lesson (allow free preview)
-     */
-    @Put(':id/preview')
-    async togglePreview(
-        @Param('id') id: string,
-        @Body() body: { is_preview: boolean }
-    ) {
-        try {
-            const updated = await this._service.togglePreview(Number(id), body.is_preview);
-            return { success: true, data: updated };
-        } catch (e) {
-            throw new BadRequestException("----- Error: ", e.message);
-        }
-    }
+  @Get(':id/exam/best')
+  async getBestExamAttempt(
+    @Param('id', ParseIntPipe) lessonId: number,
+    @Query('user_id', ParseIntPipe) userId: number,
+  ) {
+    return this.examService.getBestAttempt(userId, lessonId);
+  }
 }

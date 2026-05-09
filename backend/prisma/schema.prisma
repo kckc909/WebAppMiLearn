@@ -7,83 +7,42 @@ datasource db {
   url      = env("DATABASE_URL_MYSQL")
 }
 
-model accounts {
-  id                                      Int                        @id @default(autoincrement())
-  full_name                               String                     @db.VarChar(255)
-  email                                   String                     @unique @db.VarChar(255)
-  password_hash                           String                     @db.VarChar(255)
-  avatar_url                              String?                    @db.Text
-  role                                    accounts_role              @default(STUDENT)
-  status                                  Int                        @default(1)
-  created_at                              DateTime                   @default(now()) @db.DateTime(0)
-  updated_at                              DateTime                   @default(now()) @db.DateTime(0)
-  username                                String?                    @unique @db.VarChar(100)
-  deleted_at                              DateTime?                  @db.DateTime(0)
-  email_verified                          Boolean                    @default(false)
-  email_verified_at                       DateTime?                  @db.DateTime(0)
-  last_login_at                           DateTime?                  @db.DateTime(0)
-  carts                                   carts?
-  certificates                            certificates[]
-  class_students                          class_students[]
-  classes                                 classes[]
-  content_ides                            content_ides[]
-  course_enrollments                      course_enrollments[]
-  course_reviews                          course_reviews[]
-  courses                                 courses[]
-  instructor_verifications                instructor_verifications[]
-  invoices                                invoices[]
-  messages_messages_receiver_idToaccounts messages[]                 @relation("messages_receiver_idToaccounts")
-  messages_messages_sender_idToaccounts   messages[]                 @relation("messages_sender_idToaccounts")
-  notifications                           notifications[]
-  payouts                                 payouts[]
-  invoice_details                         invoice_details[]
-  user_profiles                           user_profiles?
+model achievements {
+  id                Int                 @id @default(autoincrement())
+  name              String              @db.VarChar(100)
+  description       String?             @db.Text
+  icon_url          String?             @db.VarChar(255)
+  category          String              @db.VarChar(50)
+  rarity            String              @default("common") @db.VarChar(20)
+  xp_reward         Int                 @default(0)
+  condition_type    String              @db.VarChar(50)
+  condition_target  Int
+  condition_data    Json?
+  is_active         Boolean?            @default(true)
+  created_at        DateTime            @default(now()) @db.DateTime(0)
+  user_achievements user_achievements[]
 
-  @@index([email])
-  @@index([role])
-  @@index([status])
-}
-
-model audit_logs {
-  id            Int      @id @default(autoincrement())
-  user_id       Int?
-  action        String   @db.VarChar(100)
-  resource_type String   @db.VarChar(50)
-  resource_id   BigInt?
-  old_values    Json?
-  new_values    Json?
-  ip_address    String?  @db.VarChar(45)
-  user_agent    String?  @db.Text
-  created_at    DateTime @default(now()) @db.DateTime(0)
-
-  @@index([action])
-  @@index([created_at])
-  @@index([resource_type, resource_id])
-  @@index([user_id])
+  @@index([category], map: "idx_category")
+  @@index([condition_type], map: "idx_condition_type")
+  @@index([rarity], map: "idx_rarity")
 }
 
 model cart_items {
   id        Int      @id @default(autoincrement())
   cart_id   Int
-  course_id Int
+  item_type String   @db.VarChar(50)
+  item_id   Int
   added_at  DateTime @default(now()) @db.DateTime(0)
   carts     carts    @relation(fields: [cart_id], references: [id], onDelete: Cascade)
-  courses   courses  @relation(fields: [course_id], references: [id], onDelete: Cascade)
 
-  @@unique([cart_id, course_id])
-  @@index([cart_id])
-  @@index([course_id])
+  @@index([cart_id], map: "cart_items_cart_id_fkey")
 }
 
 model carts {
   id         Int          @id @default(autoincrement())
   user_id    Int          @unique
-  created_at DateTime     @default(now()) @db.DateTime(0)
-  updated_at DateTime     @default(now()) @db.DateTime(0)
   cart_items cart_items[]
-  accounts   accounts     @relation(fields: [user_id], references: [id], onDelete: Cascade)
-
-  @@index([user_id])
+  users      users        @relation(fields: [user_id], references: [id], onDelete: Cascade)
 }
 
 model certificates {
@@ -91,408 +50,213 @@ model certificates {
   student_id       Int
   course_id        Int
   certificate_code String   @unique @db.VarChar(100)
-  issued_at        DateTime @default(now()) @db.DateTime(0)
   certificate_url  String?  @db.Text
-  verification_url String?  @db.Text
+  issued_at        DateTime @default(now()) @db.DateTime(0)
+  created_at       DateTime @default(now()) @db.DateTime(0)
   courses          courses  @relation(fields: [course_id], references: [id], onDelete: Cascade)
-  accounts         accounts @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  users            users    @relation(fields: [student_id], references: [id], onDelete: Cascade)
 
-  @@unique([student_id, course_id])
-  @@index([certificate_code])
-  @@index([course_id])
-  @@index([student_id])
+  @@index([course_id], map: "certificates_course_id_fkey")
+  @@index([student_id], map: "certificates_student_id_fkey")
 }
 
-model class_assignments {
-  id                Int                 @id @default(autoincrement())
-  class_id          Int
-  title             String              @db.VarChar(255)
-  description       String?             @db.Text
-  file_url          String?             @db.Text
-  due_date          DateTime?           @db.DateTime(0)
-  created_at        DateTime            @default(now()) @db.DateTime(0)
-  max_score         Int                 @default(100)
-  classes           classes             @relation(fields: [class_id], references: [id], onDelete: Cascade)
-  class_submissions class_submissions[]
-
-  @@index([class_id])
-  @@index([due_date])
-}
-
-model class_calendar {
-  id           Int      @id @default(autoincrement())
-  class_id     Int
-  title        String   @db.VarChar(255)
-  description  String?  @db.Text
-  start_time   String   @db.VarChar(10)
-  end_time     String   @db.VarChar(10)
-  created_at   DateTime @default(now()) @db.DateTime(0)
-  meeting_url  String?  @db.Text
-  session_date DateTime @db.Date
-  status       String   @default("scheduled") @db.VarChar(20)
-  updated_at   DateTime @default(now()) @db.DateTime(0)
-  classes      classes  @relation(fields: [class_id], references: [id], onDelete: Cascade)
-
-  @@index([class_id])
-  @@index([session_date])
-  @@index([status])
-}
-
-model class_exam_results {
-  id          Int         @id @default(autoincrement())
-  exam_id     Int
-  student_id  Int
-  score       Decimal?    @db.Decimal(5, 2)
-  feedback    String?     @db.Text
-  graded_at   DateTime    @default(now()) @db.DateTime(0)
-  class_exams class_exams @relation(fields: [exam_id], references: [id], onDelete: Cascade)
-
-  @@index([exam_id])
-  @@index([student_id])
-}
-
-model class_exams {
-  id                 Int                  @id @default(autoincrement())
-  class_id           Int
-  title              String               @db.VarChar(255)
-  exam_type          String               @default("QUIZ") @db.VarChar(20)
-  total_score        Decimal              @db.Decimal(5, 2)
-  created_at         DateTime             @default(now()) @db.DateTime(0)
-  class_exam_results class_exam_results[]
-  classes            classes              @relation(fields: [class_id], references: [id], onDelete: Cascade)
-
-  @@index([class_id])
-}
-
-model class_materials {
-  id          Int      @id @default(autoincrement())
-  class_id    Int
-  title       String   @db.VarChar(255)
-  description String?  @db.Text
-  file_url    String   @db.Text
-  uploaded_at DateTime @default(now()) @db.DateTime(0)
-  file_size   BigInt?
-  file_type   String?  @db.VarChar(50)
-  uploaded_by Int?
-  classes     classes  @relation(fields: [class_id], references: [id], onDelete: Cascade)
-
-  @@index([class_id])
-}
-
-model class_students {
-  id          Int      @id @default(autoincrement())
-  class_id    Int
-  student_id  Int
-  status      String   @default("active") @db.VarChar(20)
-  enrolled_at DateTime @default(now()) @db.DateTime(0)
-  final_grade Decimal? @db.Decimal(5, 2)
-  classes     classes  @relation(fields: [class_id], references: [id], onDelete: Cascade)
-  accounts    accounts @relation(fields: [student_id], references: [id], onDelete: Cascade)
-
-  @@unique([class_id, student_id])
-  @@index([class_id])
-  @@index([student_id])
-}
-
-model class_submissions {
-  id                Int               @id @default(autoincrement())
-  assignment_id     Int
-  student_id        Int
-  submission_url    String?           @db.Text
-  submitted_at      DateTime          @default(now()) @db.DateTime(0)
-  grade             Decimal?          @db.Decimal(5, 2)
-  feedback          String?           @db.Text
-  class_assignments class_assignments @relation(fields: [assignment_id], references: [id], onDelete: Cascade)
-
-  @@index([assignment_id])
-  @@index([student_id])
-}
-
-model classes {
-  id                Int                 @id @default(autoincrement())
-  course_id         Int
-  instructor_id     Int
-  description       String?             @db.Text
-  start_date        DateTime?           @db.Date
-  end_date          DateTime?           @db.Date
-  max_students      Int                 @default(30)
-  schedule          Json?
-  status            String              @default("upcoming") @db.VarChar(20)
-  created_at        DateTime            @default(now()) @db.DateTime(0)
-  current_students  Int                 @default(0)
-  name              String              @db.VarChar(255)
-  updated_at        DateTime            @default(now()) @db.DateTime(0)
-  class_assignments class_assignments[]
-  class_attendance  class_attendance[]
-  class_calendar    class_calendar[]
-  class_exams       class_exams[]
-  class_materials   class_materials[]
-  class_students    class_students[]
-  courses           courses             @relation(fields: [course_id], references: [id], onDelete: Cascade)
-  accounts          accounts            @relation(fields: [instructor_id], references: [id], onDelete: Cascade)
-
-  @@index([course_id])
-  @@index([instructor_id])
-  @@index([status])
-}
-
-model content_ides {
-  id            Int      @id @default(autoincrement())
-  user_id       Int
-  content_id    Int
-  language      String   @db.VarChar(50)
-  content       String?  @db.Text
-  test_results  Json?
-  status        Int?
-  editor_config Json?
-  created_at    DateTime @default(now()) @db.DateTime(0)
-  updated_at    DateTime @default(now()) @db.DateTime(0)
-  accounts      accounts @relation(fields: [user_id], references: [id], onDelete: Cascade)
-
-  @@index([content_id])
-  @@index([user_id])
-}
-
-model content_ides_starter {
-  id          Int                       @id @default(autoincrement())
-  content_id  Int
-  language    String                    @db.VarChar(50)
-  content     String?                   @db.Text
-  description String?                   @db.Text
-  created_at  DateTime                  @default(now()) @db.DateTime(0)
-  updated_at  DateTime                  @default(now()) @db.DateTime(0)
-  test_cases  content_ides_test_cases[]
-
-  @@unique([content_id, language])
-  @@index([content_id])
-}
-
-model content_ides_test_cases {
-  id                   Int                  @id @default(autoincrement())
-  starter_id           Int
-  test_name            String               @db.VarChar(255)
-  input                String               @db.Text
-  expected_output      String               @db.Text
-  is_hidden            Boolean              @default(false)
-  points               Int                  @default(1)
-  timeout_ms           Int                  @default(5000)
-  order_index          Int                  @default(0)
-  created_at           DateTime             @default(now()) @db.DateTime(0)
-  content_ides_starter content_ides_starter @relation(fields: [starter_id], references: [id], onDelete: Cascade)
-
-  @@index([starter_id])
-  @@index([order_index])
+model coupons {
+  id               Int       @id @default(autoincrement())
+  code             String    @unique @db.VarChar(50)
+  discount_percent Float
+  max_uses         Int       @default(1)
+  used_count       Int       @default(0)
+  expires_at       DateTime? @db.DateTime(0)
+  instructor_id    Int?
 }
 
 model course_categories {
   id                      Int                 @id @default(autoincrement())
   name                    String              @db.VarChar(255)
   slug                    String              @unique @db.VarChar(255)
-  icon                    String?             @db.VarChar(100)
+  icon                    String?             @db.VarChar(255)
   description             String?             @db.Text
   parent_id               Int?
-  created_at              DateTime            @default(now()) @db.DateTime(0)
   is_active               Boolean             @default(true)
-  order_index             Int                 @default(0)
-  updated_at              DateTime            @default(now()) @db.DateTime(0)
   course_categories       course_categories?  @relation("course_categoriesTocourse_categories", fields: [parent_id], references: [id])
   other_course_categories course_categories[] @relation("course_categoriesTocourse_categories")
   courses                 courses[]
 
-  @@index([parent_id])
-  @@index([slug])
+  @@index([parent_id], map: "course_categories_parent_id_fkey")
 }
 
 model course_enrollments {
-  id               Int               @id @default(autoincrement())
+  id               Int                       @id @default(autoincrement())
   course_id        Int
   student_id       Int
-  enrolled_at      DateTime          @default(now()) @db.DateTime(0)
-  progress         Int               @default(0)
-  status           String            @default("active") @db.VarChar(20)
-  completed_at     DateTime?         @db.DateTime(0)
-  last_accessed_at DateTime?         @db.DateTime(0)
-  courses          courses           @relation(fields: [course_id], references: [id], onDelete: Cascade)
-  accounts         accounts          @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  progress         Float                     @default(0)
+  status           course_enrollments_status @default(ACTIVE)
+  enrolled_at      DateTime                  @default(now()) @db.DateTime(0)
+  completed_at     DateTime?                 @db.DateTime(0)
+  last_accessed_at DateTime?                 @db.DateTime(0)
+  courses          courses                   @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  users            users                     @relation(fields: [student_id], references: [id], onDelete: Cascade)
   lesson_progress  lesson_progress[]
 
-  @@unique([student_id, course_id])
-  @@index([course_id])
-  @@index([status])
-  @@index([student_id])
+  @@index([course_id], map: "course_enrollments_course_id_fkey")
+  @@index([student_id], map: "course_enrollments_student_id_fkey")
 }
 
-model course_lessons {
-  id              Int               @id @default(autoincrement())
-  section_id      Int?
-  title           String            @db.VarChar(500)
-  order_index     Int               @default(0)
-  course_id       Int
-  created_at      DateTime          @default(now()) @db.DateTime(0)
-  current_version Int               @default(1)
-  description     String?           @db.Text
-  duration        Int               @default(0)
-  is_preview      Boolean           @default(false)
-  published_at    DateTime?         @db.DateTime(0)
-  status          String            @default("draft") @db.VarChar(20)
-  updated_at      DateTime          @default(now()) @db.DateTime(0)
-  course_sections course_sections?  @relation(fields: [section_id], references: [id])
-  lesson_progress lesson_progress[]
-  lesson_versions lesson_versions[]
+model course_review_logs {
+  id           Int      @id @default(autoincrement())
+  course_id    Int
+  admin_id     Int
+  is_ai_review Boolean  @default(false)
+  action       String   @db.VarChar(50)
+  notes        String?  @db.Text
+  created_at   DateTime @default(now()) @db.DateTime(0)
+  courses      courses  @relation(fields: [course_id], references: [id], onDelete: Cascade)
 
-  @@index([course_id])
-  @@index([section_id])
-  @@index([status])
+  @@index([course_id], map: "course_review_logs_course_id_fkey")
 }
 
 model course_reviews {
-  id            Int      @id @default(autoincrement())
-  course_id     Int
-  student_id    Int
-  rating        Int
-  comment       String?  @db.Text
-  created_at    DateTime @default(now()) @db.DateTime(0)
-  helpful_count Int      @default(0)
-  is_public     Boolean  @default(true)
-  updated_at    DateTime @default(now()) @db.DateTime(0)
-  courses       courses  @relation(fields: [course_id], references: [id], onDelete: Cascade)
-  accounts      accounts @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  id         Int      @id @default(autoincrement())
+  course_id  Int
+  user_id    Int
+  rating     Int
+  comment    String?  @db.Text
+  is_public  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.DateTime(0)
+  courses    courses  @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, map: "course_reviews_student_id_fkey")
 
-  @@unique([course_id, student_id])
-  @@index([course_id])
-  @@index([rating])
-  @@index([student_id])
+  @@index([course_id], map: "course_reviews_course_id_fkey")
+  @@index([user_id], map: "course_reviews_student_id_fkey")
 }
 
-model course_sections {
-  id             Int              @id @default(autoincrement())
-  course_id      Int
-  title          String           @db.VarChar(255)
-  order_index    Int              @default(0)
-  created_at     DateTime         @default(now()) @db.DateTime(0)
-  description    String?          @db.Text
-  updated_at     DateTime         @default(now()) @db.DateTime(0)
-  course_lessons course_lessons[]
-  courses        courses          @relation(fields: [course_id], references: [id], onDelete: Cascade)
-
-  @@index([course_id])
-  @@index([order_index])
-}
-
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courses {
-  id                    Int                  @id @default(autoincrement())
-  instructor_id         Int
-  category_id           Int?
-  title                 String               @db.VarChar(500)
-  short_description     String?              @db.Text
-  description           String?              @db.LongText
-  level                 courses_level        @default(ALL_LEVELS)
-  language              String               @default("vi") @db.VarChar(10)
-  price                 Decimal              @default(0.00) @db.Decimal(10, 2)
-  discount_price        Decimal              @default(0.00) @db.Decimal(10, 2)
-  status                courses_status       @default(DRAFT)
-  created_at            DateTime             @default(now()) @db.DateTime(0)
-  updated_at            DateTime             @default(now()) @db.DateTime(0)
-  average_rating        Decimal              @default(0.00) @db.Decimal(3, 2)
-  deleted_at            DateTime?            @db.DateTime(0)
-  is_featured           Boolean              @default(false)
-  allow_preview         Boolean              @default(false)
-  preview_video_url     String?              @db.Text
-  published_at          DateTime?            @db.DateTime(0)
-  slug                  String               @unique @db.VarChar(500)
-  thumbnail_url         String?              @db.Text
-  total_duration        Int                  @default(0)
-  total_lessons         Int                  @default(0)
-  total_reviews         Int                  @default(0)
-  total_students        Int                  @default(0)
-  requirements          Json?
-  what_you_will_learn   Json?
-  target_audience       Json?
-  revenue               Decimal?             @default(0.00) @db.Decimal(15, 2)
-  rejection_reason      String?              @db.Text
-  reviewed_at           DateTime?            @db.DateTime(0)
-  reviewed_by           Int?
-  submitted_at          DateTime?            @db.DateTime(0)
-  certificate_threshold Int                  @default(100)
-  cart_items            cart_items[]
-  certificates          certificates[]
-  classes               classes[]
-  course_enrollments    course_enrollments[]
-  course_reviews        course_reviews[]
-  course_sections       course_sections[]
-  course_categories     course_categories?   @relation(fields: [category_id], references: [id])
-  accounts              accounts             @relation(fields: [instructor_id], references: [id], onDelete: Cascade)
-  invoice_details       invoice_details[]
+  id                                 Int                  @id @default(autoincrement())
+  instructor_id                      Int
+  category_id                        Int?
+  title                              String               @db.VarChar(255)
+  slug                               String               @unique @db.VarChar(255)
+  description                        String?              @db.LongText
+  level                              String?              @db.VarChar(50)
+  language                           String?              @default("Vietnamese") @db.VarChar(50)
+  price                              Decimal              @db.Decimal(10, 2)
+  discount_price                     Decimal?             @db.Decimal(10, 2)
+  status                             courses_status       @default(DRAFT)
+  parent_course_id                   Int?
+  version                            String               @default("v1") @db.VarChar(20)
+  is_ai_generated                    Boolean              @default(false)
+  ai_flagged                         Boolean              @default(false)
+  ai_review_notes                    String?              @db.Text
+  review_notes                       String?              @db.Text
+  rejection_reason                   String?              @db.Text
+  thumbnail_url                      String?              @db.Text
+  allow_preview                      Boolean              @default(false)
+  requirements                       Json?
+  what_you_will_learn                Json?
+  submitted_at                       DateTime?            @db.DateTime(0)
+  reviewed_at                        DateTime?            @db.DateTime(0)
+  reviewed_by                        Int?
+  created_at                         DateTime             @default(now()) @db.DateTime(0)
+  updated_at                         DateTime             @db.DateTime(0)
+  short_description                  String?              @db.VarChar(500)
+  certificates                       certificates[]
+  course_enrollments                 course_enrollments[]
+  course_review_logs                 course_review_logs[]
+  course_reviews                     course_reviews[]
+  course_categories                  course_categories?   @relation(fields: [category_id], references: [id], onDelete: Restrict)
+  users_courses_instructor_idTousers users                @relation("courses_instructor_idTousers", fields: [instructor_id], references: [id], onDelete: Cascade)
+  courses                            courses?             @relation("coursesTocourses", fields: [parent_course_id], references: [id])
+  other_courses                      courses[]            @relation("coursesTocourses")
+  users_courses_reviewed_byTousers   users?               @relation("courses_reviewed_byTousers", fields: [reviewed_by], references: [id], onUpdate: NoAction, map: "fk_courses_reviewed_by")
+  sections                           sections[]
 
-  @@index([category_id])
-  @@index([instructor_id])
-  @@index([slug])
-  @@index([status])
-  @@fulltext([title, short_description])
+  @@index([category_id], map: "courses_category_id_fkey")
+  @@index([instructor_id], map: "courses_instructor_id_fkey")
+  @@index([parent_course_id], map: "courses_parent_course_id_fkey")
+  @@index([reviewed_by], map: "fk_courses_reviewed_by")
+}
+
+model email_verifications {
+  id         Int      @id @default(autoincrement())
+  email      String   @db.VarChar(255)
+  otp        String   @db.VarChar(6)
+  created_at DateTime @default(now()) @db.DateTime(0)
+  expires_at DateTime @db.DateTime(0)
+
+  @@index([email])
+}
+
+model exams {
+  id              Int         @id @default(autoincrement())
+  lesson_id       Int         @unique
+  config          Json
+  is_ai_generated Boolean     @default(false)
+  lessons         lessons     @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  questions       questions[]
 }
 
 model instructor_verifications {
-  id               Int       @id @default(autoincrement())
+  id               Int                             @id @default(autoincrement())
   user_id          Int
-  experience       String?   @db.Text
-  education        String?   @db.Text
-  documents_url    String?   @db.Text
-  status           Int       @default(0)
-  created_at       DateTime  @default(now()) @db.DateTime(0)
-  rejection_reason String?   @db.Text
-  reviewed_at      DateTime? @db.DateTime(0)
+  experience       String?                         @db.Text
+  education        String?                         @db.Text
+  documents_url    String?                         @db.Text
+  status           instructor_verifications_status @default(PENDING)
+  rejection_reason String?                         @db.Text
   reviewed_by      Int?
-  updated_at       DateTime  @default(now()) @db.DateTime(0)
-  accounts         accounts  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  reviewed_at      DateTime?                       @db.DateTime(0)
+  created_at       DateTime                        @default(now()) @db.DateTime(0)
+  users            users                           @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@index([status])
-  @@index([user_id])
+  @@index([user_id], map: "instructor_verifications_user_id_fkey")
 }
 
-model lesson_assets {
-  id                Int             @id @default(autoincrement())
-  lesson_id         Int
-  lesson_version_id Int
-  type              String          @db.VarChar(20)
-  filename          String          @db.VarChar(255)
-  url               String          @db.Text
-  preview_url       String?         @db.Text
-  file_size         BigInt?
-  mime_type         String?         @db.VarChar(100)
-  uploaded_by       Int?
-  uploaded_at       DateTime        @default(now()) @db.DateTime(0)
-  lesson_versions   lesson_versions @relation(fields: [lesson_version_id], references: [id], onDelete: Cascade)
+model invoice_details {
+  id         Int      @id @default(autoincrement())
+  invoice_id Int
+  item_type  String   @db.VarChar(50)
+  item_id    Int
+  amount     Decimal  @db.Decimal(10, 2)
+  status     String   @default("ACTIVE") @db.VarChar(20)
+  invoices   invoices @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
 
-  @@index([lesson_id])
-  @@index([lesson_version_id])
+  @@index([invoice_id], map: "invoice_details_invoice_id_fkey")
 }
 
-model lesson_blocks {
-  id                Int             @id @default(autoincrement())
-  lesson_version_id Int
-  slot_id           String          @db.VarChar(50)
-  type              String          @db.VarChar(50)
-  order_index       Int             @default(0)
-  content           Json?
-  settings          Json?
-  created_at        DateTime        @default(now()) @db.DateTime(0)
-  updated_at        DateTime        @default(now()) @db.DateTime(0)
-  lesson_versions   lesson_versions @relation(fields: [lesson_version_id], references: [id], onDelete: Cascade)
+model invoices {
+  id              Int               @id @default(autoincrement())
+  invoice_number  String            @unique @db.VarChar(100)
+  user_id         Int
+  total_amount    Decimal           @db.Decimal(10, 2)
+  subtotal        Decimal           @db.Decimal(10, 2)
+  discount        Decimal           @default(0.00) @db.Decimal(10, 2)
+  tax             Decimal           @default(0.00) @db.Decimal(10, 2)
+  payment_method  String?           @db.VarChar(50)
+  status          invoices_status   @default(PENDING)
+  issued_at       DateTime          @default(now()) @db.DateTime(0)
+  paid_at         DateTime?         @db.DateTime(0)
+  invoice_details invoice_details[]
+  users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@index([lesson_version_id])
-  @@index([slot_id])
+  @@index([user_id], map: "invoices_user_id_fkey")
 }
 
-model lesson_layouts {
-  id                Int             @id @default(autoincrement())
-  lesson_version_id Int
-  layout_type       String          @db.VarChar(50)
-  slots             Json
-  config            Json?
-  lesson_versions   lesson_versions @relation(fields: [lesson_version_id], references: [id], onDelete: Cascade)
+model lesson_discussions {
+  id                       Int                  @id @default(autoincrement())
+  lesson_id                Int
+  user_id                  Int
+  content                  String?              @db.Text
+  parent_id                Int?
+  video_timestamp          Int?
+  created_at               DateTime?            @default(now()) @db.DateTime(0)
+  lessons                  lessons              @relation(fields: [lesson_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "lesson_discussions_ibfk_1")
+  users                    users                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "lesson_discussions_ibfk_2")
+  lesson_discussions       lesson_discussions?  @relation("lesson_discussionsTolesson_discussions", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "lesson_discussions_ibfk_3")
+  other_lesson_discussions lesson_discussions[] @relation("lesson_discussionsTolesson_discussions")
 
-  @@index([lesson_version_id])
+  @@index([lesson_id], map: "idx_lesson_discussions_lesson")
+  @@index([parent_id], map: "idx_lesson_discussions_parent")
+  @@index([user_id], map: "idx_lesson_discussions_user")
 }
 
 model lesson_progress {
@@ -500,205 +264,147 @@ model lesson_progress {
   enrollment_id      Int
   lesson_id          Int
   is_completed       Boolean            @default(false)
-  progress           Int                @default(0)
+  progress           Float              @default(0)
   time_spent         Int                @default(0)
-  last_position      Int                @default(0)
-  completed_at       DateTime?          @db.DateTime(0)
-  last_accessed_at   DateTime?          @db.DateTime(0)
+  completion_data    Json?
+  attempts           Int?               @default(0)
+  score              Decimal?           @db.Decimal(5, 2)
+  passed             Boolean?           @default(false)
+  last_updated_at    DateTime           @default(now()) @db.DateTime(0)
   course_enrollments course_enrollments @relation(fields: [enrollment_id], references: [id], onDelete: Cascade)
-  course_lessons     course_lessons     @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  lessons            lessons            @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
 
-  @@unique([enrollment_id, lesson_id])
-  @@index([enrollment_id])
-  @@index([lesson_id])
+  @@index([passed], map: "idx_lesson_progress_passed")
+  @@index([score], map: "idx_lesson_progress_score")
+  @@index([enrollment_id], map: "lesson_progress_enrollment_id_fkey")
+  @@index([lesson_id], map: "lesson_progress_lesson_id_fkey")
 }
 
-model lesson_versions {
-  id             Int              @id @default(autoincrement())
-  lesson_id      Int
-  version        Int
-  layout_type    String           @db.VarChar(50)
-  layout_config  Json?
-  metadata       Json?
-  status         String           @default("draft") @db.VarChar(20)
-  created_by     Int?
-  created_at     DateTime         @default(now()) @db.DateTime(0)
-  published_at   DateTime?        @db.DateTime(0)
-  lesson_assets  lesson_assets[]
-  lesson_blocks  lesson_blocks[]
-  lesson_layouts lesson_layouts[]
-  course_lessons course_lessons   @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+model lessons {
+  id                 Int                  @id @default(autoincrement())
+  section_id         Int
+  title              String               @db.VarChar(255)
+  order_index        Int                  @default(0)
+  lesson_type        lessons_lesson_type? @default(THEORY)
+  layout_preset      String?              @db.VarChar(50)
+  blocks             Json?
+  lesson_config      Json?
+  allow_preview      Boolean              @default(false)
+  exams              exams?
+  lesson_discussions lesson_discussions[]
+  lesson_progress    lesson_progress[]
+  sections           sections             @relation(fields: [section_id], references: [id], onDelete: Cascade)
+  quiz_attempts      quiz_attempts[]
 
-  @@unique([lesson_id, version])
-  @@index([lesson_id])
-  @@index([status])
-}
-
-model media_assets {
-  id                Int       @id @default(autoincrement())
-  owner_type        String    @db.VarChar(20)
-  owner_id          BigInt
-  context           String    @db.VarChar(50)
-  file_type         String    @db.VarChar(20)
-  mime_type         String?   @db.VarChar(100)
-  original_filename String?   @db.VarChar(255)
-  url               String    @db.Text
-  preview_url       String?   @db.Text
-  cdn_url           String?   @db.Text
-  size              BigInt?
-  metadata          Json?
-  version           Int       @default(1)
-  status            String    @default("active") @db.VarChar(20)
-  created_by        Int?
-  created_at        DateTime  @default(now()) @db.DateTime(0)
-  updated_at        DateTime  @default(now()) @db.DateTime(0)
-  deleted_at        DateTime? @db.DateTime(0)
-  expires_at        DateTime? @db.DateTime(0)
-  view_count        Int       @default(0)
-  download_count    Int       @default(0)
-  last_accessed_at  DateTime? @db.DateTime(0)
-
-  @@index([context])
-  @@index([created_by])
-  @@index([expires_at])
-  @@index([owner_type, owner_id])
-  @@index([status])
-}
-
-model messages {
-  id                                      Int      @id @default(autoincrement())
-  conversation_id                         Int?
-  sender_id                               Int
-  receiver_id                             Int
-  message                                 String   @db.Text
-  status                                  Int      @default(0)
-  created_at                              DateTime @default(now()) @db.DateTime(0)
-  accounts_messages_receiver_idToaccounts accounts @relation("messages_receiver_idToaccounts", fields: [receiver_id], references: [id], onDelete: Cascade)
-  accounts_messages_sender_idToaccounts   accounts @relation("messages_sender_idToaccounts", fields: [sender_id], references: [id], onDelete: Cascade)
-
-  @@index([conversation_id])
-  @@index([receiver_id])
-  @@index([sender_id])
+  @@index([lesson_type], map: "idx_lesson_type")
+  @@index([section_id], map: "lessons_section_id_fkey")
 }
 
 model notifications {
-  id         Int       @id @default(autoincrement())
-  user_id    Int
-  title      String    @db.VarChar(255)
-  message    String?   @db.Text
-  type       String    @db.VarChar(50)
-  is_read    Boolean   @default(false)
-  created_at DateTime  @default(now()) @db.DateTime(0)
-  data       Json?
-  read_at    DateTime? @db.DateTime(0)
-  accounts   accounts  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id             Int                @id @default(autoincrement())
+  user_id        Int
+  title          String             @db.VarChar(255)
+  content        String?            @db.LongText
+  type           notifications_type @default(SYSTEM)
+  category       String?            @default("general") @db.VarChar(50)
+  priority       String?            @default("normal") @db.VarChar(20)
+  event_key      String             @db.VarChar(100)
+  reference_type String?            @db.VarChar(50)
+  reference_id   Int?
+  action_url     String?            @db.VarChar(500)
+  data_json      Json?
+  seen_at        DateTime?          @db.DateTime(0)
+  read_at        DateTime?          @db.DateTime(0)
+  is_read        Boolean?           @default(false)
+  created_at     DateTime           @default(now()) @db.DateTime(0)
 
-  @@index([is_read])
-  @@index([type])
-  @@index([user_id])
+  @@index([category], map: "idx_category")
+  @@index([is_read], map: "idx_is_read")
+  @@index([priority], map: "idx_priority")
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([user_id, read_at])
 }
 
-model payment_methods {
-  id              Int               @id @default(autoincrement())
-  method_name     String            @db.VarChar(100)
-  provider        String?           @db.VarChar(100)
-  is_active       Boolean           @default(true)
-  config          Json?
-  created_at      DateTime          @default(now()) @db.DateTime(0)
-  updated_at      DateTime          @default(now()) @db.DateTime(0)
-  invoice_details invoice_details[]
+model questions {
+  id            Int     @id @default(autoincrement())
+  exam_id       Int
+  question_type String  @db.VarChar(50)
+  content       String? @db.LongText
+  answers_data  Json
+  exams         exams   @relation(fields: [exam_id], references: [id], onDelete: Cascade)
 
-  @@index([is_active])
+  @@index([exam_id], map: "questions_exam_id_fkey")
 }
 
-model payouts {
-  id            Int       @id @default(autoincrement())
-  instructor_id Int
-  amount        Decimal   @db.Decimal(10, 2)
-  status        String    @default("pending") @db.VarChar(20)
-  paid_at       DateTime? @db.DateTime(0)
-  bank_info     Json?
-  created_at    DateTime  @default(now()) @db.DateTime(0)
-  accounts      accounts  @relation(fields: [instructor_id], references: [id], onDelete: Cascade)
+model quiz_attempts {
+  id           Int                     @id @default(autoincrement())
+  quiz_id      Int
+  quiz_type    quiz_attempts_quiz_type @default(LESSON_QUIZ)
+  user_id      Int
+  exam_id      Int?
+  score        Decimal                 @db.Decimal(5, 2)
+  passed       Boolean                 @default(false)
+  time_spent   Int                     @default(0)
+  started_at   DateTime                @default(now()) @db.DateTime(0)
+  submitted_at DateTime                @default(now()) @db.DateTime(0)
+  answers      Json?
+  code         String?                 @db.LongText
+  language     String?                 @db.VarChar(50)
+  test_results Json?
+  feedback     String?                 @db.Text
+  users        users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "quiz_attempts_ibfk_1")
+  lessons      lessons?                @relation(fields: [exam_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "quiz_attempts_ibfk_2")
 
-  @@index([instructor_id])
-  @@index([status])
+  @@index([quiz_id, quiz_type], map: "idx_quiz_attempts_quiz")
+  @@index([submitted_at], map: "idx_quiz_attempts_submitted")
+  @@index([user_id, exam_id], map: "idx_quiz_attempts_user_lesson")
+  @@index([exam_id], map: "lesson_id")
 }
 
-model system_logs {
-  id         Int      @id @default(autoincrement())
-  level      String   @db.VarChar(20)
-  category   String?  @db.VarChar(50)
-  message    String   @db.Text
-  context    Json?
-  created_at DateTime @default(now()) @db.DateTime(0)
+model sections {
+  id          Int       @id @default(autoincrement())
+  course_id   Int
+  title       String    @db.VarChar(255)
+  order_index Int       @default(0)
+  description String?   @db.LongText
+  lessons     lessons[]
+  courses     courses   @relation(fields: [course_id], references: [id], onDelete: Cascade)
 
-  @@index([category])
-  @@index([created_at])
-  @@index([level])
+  @@index([course_id], map: "sections_course_id_fkey")
 }
 
-model system_settings {
-  id          Int      @id @default(autoincrement())
-  key         String   @unique @db.VarChar(100)
-  value       String?  @db.Text
-  type        String   @default("string") @db.VarChar(20)
-  description String?  @db.Text
-  updated_at  DateTime @default(now()) @db.DateTime(0)
+model user_achievements {
+  id             Int          @id @default(autoincrement())
+  user_id        Int
+  achievement_id Int
+  progress       Int          @default(0)
+  is_unlocked    Boolean?     @default(false)
+  unlocked_at    DateTime?    @db.DateTime(0)
+  created_at     DateTime     @default(now()) @db.DateTime(0)
+  updated_at     DateTime     @default(now()) @db.DateTime(0)
+  users          users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_achievements_ibfk_1")
+  achievements   achievements @relation(fields: [achievement_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_achievements_ibfk_2")
 
-  @@index([key])
+  @@unique([user_id, achievement_id], map: "unique_user_achievement")
+  @@index([achievement_id], map: "idx_achievement_id")
+  @@index([is_unlocked], map: "idx_unlocked")
+  @@index([user_id], map: "idx_user_id")
 }
 
-// Chi tiết hóa đơn - Lưu từng khóa học trong đơn hàng
-model invoice_details {
-  id               Int              @id @default(autoincrement())
-  invoice_id       Int
+model user_goals {
+  id               Int       @id @default(autoincrement())
   user_id          Int
-  course_id        Int?
-  amount           Decimal          @db.Decimal(10, 2)
-  method_id        Int?
-  transaction_code String           @unique @db.VarChar(100)
-  status           String           @default("pending") @db.VarChar(20)
-  created_at       DateTime         @default(now()) @db.DateTime(0)
-  completed_at     DateTime?        @db.DateTime(0)
-  payment_data     Json?
-  invoices         invoices         @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
-  courses          courses?         @relation(fields: [course_id], references: [id])
-  payment_methods  payment_methods? @relation(fields: [method_id], references: [id])
-  accounts         accounts         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  goal_type        String    @db.VarChar(50)
+  target_value     Int
+  current_progress Int?      @default(0)
+  is_completed     Boolean?  @default(false)
+  goal_date        DateTime  @db.Date
+  created_at       DateTime? @default(now()) @db.DateTime(0)
+  updated_at       DateTime? @default(now()) @db.DateTime(0)
 
-  @@index([invoice_id])
-  @@index([course_id])
-  @@index([method_id])
-  @@index([status])
-  @@index([transaction_code])
-  @@index([user_id])
-}
-
-// Hóa đơn tổng hợp - Lưu thông tin chung của đơn hàng
-model invoices {
-  id              Int               @id @default(autoincrement())
-  invoice_number  String            @unique @db.VarChar(100)
-  user_id         Int
-  total_amount    Decimal           @db.Decimal(10, 2)
-  subtotal        Decimal           @db.Decimal(10, 2)
-  discount        Decimal           @default(0) @db.Decimal(10, 2)
-  tax             Decimal           @default(0) @db.Decimal(10, 2)
-  billing_info    Json?
-  payment_method  String            @db.VarChar(50)
-  status          String            @default("paid") @db.VarChar(20)
-  issued_at       DateTime          @default(now()) @db.DateTime(0)
-  due_date        DateTime?         @db.DateTime(0)
-  paid_at         DateTime?         @db.DateTime(0)
-  invoice_url     String?           @db.Text
-  notes           String?           @db.Text
-  invoice_details invoice_details[]
-  accounts        accounts          @relation(fields: [user_id], references: [id], onDelete: Cascade)
-
-  @@index([user_id])
-  @@index([invoice_number])
-  @@index([status])
-  @@index([issued_at])
+  @@index([is_completed], map: "idx_user_goals_completed")
+  @@index([goal_date], map: "idx_user_goals_date")
+  @@index([user_id], map: "idx_user_goals_user")
 }
 
 model user_profiles {
@@ -708,48 +414,94 @@ model user_profiles {
   phone         String?   @db.VarChar(20)
   gender        String?   @db.VarChar(10)
   country       String?   @db.VarChar(100)
-  language      String    @default("vi") @db.VarChar(10)
+  language      String?   @db.VarChar(50)
   address       String?   @db.Text
   city          String?   @db.VarChar(100)
-  created_at    DateTime  @default(now()) @db.DateTime(0)
   date_of_birth DateTime? @db.Date
-  timezone      String    @default("Asia/Ho_Chi_Minh") @db.VarChar(50)
-  updated_at    DateTime  @default(now()) @db.DateTime(0)
-  website       String?   @db.VarChar(255)
-  accounts      accounts  @relation(fields: [user_id], references: [id], onDelete: Cascade)
-
-  @@index([user_id])
+  timezone      String?   @db.VarChar(50)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 }
 
-model class_attendance {
-  id           Int      @id @default(autoincrement())
-  class_id     Int
-  student_id   Int
-  session_date DateTime @db.Date
-  status       String   @default("absent") @db.VarChar(20)
-  notes        String?  @db.Text
-  marked_at    DateTime @default(now()) @db.DateTime(0)
-  marked_by    Int?
-  classes      classes  @relation(fields: [class_id], references: [id], onDelete: Cascade)
+model users {
+  id                                   Int                        @id @default(autoincrement())
+  email                                String                     @unique @db.VarChar(255)
+  password_hash                        String                     @db.VarChar(255)
+  full_name                            String                     @db.VarChar(255)
+  avatar_url                           String?                    @db.Text
+  role                                 users_role                 @default(STUDENT)
+  status                               Int                        @default(1)
+  username                             String?                    @unique @db.VarChar(100)
+  email_verified                       Boolean                    @default(false)
+  last_login_at                        DateTime?                  @db.DateTime(0)
+  created_at                           DateTime                   @default(now()) @db.DateTime(0)
+  deleted_at                           DateTime?                  @db.DateTime(0)
+  xp_points                            Int?                       @default(0)
+  level                                Int?                       @default(1)
+  streak_days                          Int?                       @default(0)
+  last_activity_date                   DateTime?                  @db.DateTime(0)
+  wallet_balance                       Decimal?                   @default(0.00) @db.Decimal(10, 2)
+  carts                                carts?
+  certificates                         certificates[]
+  course_enrollments                   course_enrollments[]
+  course_reviews                       course_reviews[]
+  courses_courses_instructor_idTousers courses[]                  @relation("courses_instructor_idTousers")
+  courses_courses_reviewed_byTousers   courses[]                  @relation("courses_reviewed_byTousers")
+  instructor_verifications             instructor_verifications[]
+  invoices                             invoices[]
+  lesson_discussions                   lesson_discussions[]
+  quiz_attempts                        quiz_attempts[]
+  user_achievements                    user_achievements[]
+  user_profiles                        user_profiles?
 
-  @@unique([class_id, student_id, session_date])
-  @@index([class_id])
-  @@index([student_id])
-  @@index([session_date])
+  @@index([level], map: "idx_users_level")
+  @@index([streak_days], map: "idx_users_streak")
+  @@index([wallet_balance], map: "idx_users_wallet")
+  @@index([xp_points], map: "idx_users_xp")
 }
 
-enum accounts_role {
-  SUPER_ADMIN
-  ADMIN
-  INSTRUCTOR
+enum quiz_attempts_quiz_type {
+  EXAM
+  PRACTICE
+  LESSON_QUIZ
+}
+
+enum course_enrollments_status {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum lessons_lesson_type {
+  THEORY
+  PRACTICE
+  EXAM
+  NORMAL
+}
+
+enum notifications_type {
+  SYSTEM
+  SOCIAL
+  TRANSACTIONAL
+}
+
+enum instructor_verifications_status {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum users_role {
   STUDENT
+  INSTRUCTOR
+  ADMIN
+  SUPER_ADMIN
 }
 
-enum courses_level {
-  BEGINNER
-  INTERMEDIATE
-  ADVANCED
-  ALL_LEVELS
+enum invoices_status {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
 }
 
 enum courses_status {

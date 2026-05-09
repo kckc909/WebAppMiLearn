@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { UploadService } from './upload.service.js';
-import { STORAGE_PURPOSES } from '../../common/constants/storage-purposes.js';
+import { STORAGE_ENTITIES, STORAGE_PURPOSES, getStorageContext } from '../storage/storage-purposes.js';
 
 @Controller('api/upload')
 export class UploadController {
@@ -21,22 +21,32 @@ export class UploadController {
   /**
    * Upload single image
    * POST /api/upload/image
-   * Body: { purpose?: string } - Optional purpose (thumbnails, courses, banners, etc.)
+   * Body: { entity?, purpose?, entityId? }
    */
   @Post('image')
   @UseInterceptors(FileInterceptor('file'))
   async uploadImage(
     @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
     @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
   ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
 
-    const uploadedFile = await this.uploadService.uploadImage(
-      file,
-      purpose || STORAGE_PURPOSES.OTHER,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    console.log('📤 Upload image request:', {
+      entity: finalEntity,
+      purpose: finalPurpose,
+      entityId: finalEntityId,
+      fileName: file.originalname
+    });
+    
+    const uploadedFile = await this.uploadService.uploadImage(file, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
@@ -48,22 +58,25 @@ export class UploadController {
   /**
    * Upload single video
    * POST /api/upload/video
-   * Body: { purpose?: string } - Optional purpose (courses, lessons, previews, etc.)
+   * Body: { entity?, purpose?, entityId? }
    */
   @Post('video')
   @UseInterceptors(FileInterceptor('file'))
   async uploadVideo(
     @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
     @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
   ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
 
-    const uploadedFile = await this.uploadService.uploadVideo(
-      file,
-      purpose || STORAGE_PURPOSES.OTHER,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.uploadVideo(file, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
@@ -75,22 +88,25 @@ export class UploadController {
   /**
    * Upload single document
    * POST /api/upload/document
-   * Body: { purpose?: string } - Optional purpose (pdfs, assignments, materials, etc.)
+   * Body: { entity?, purpose?, entityId? }
    */
   @Post('document')
   @UseInterceptors(FileInterceptor('file'))
   async uploadDocument(
     @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
     @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
   ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
 
-    const uploadedFile = await this.uploadService.uploadDocument(
-      file,
-      purpose || STORAGE_PURPOSES.OTHER,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.uploadDocument(file, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
@@ -100,17 +116,24 @@ export class UploadController {
   }
 
   /**
-   * Upload avatar (always goes to avatars directory)
+   * Upload avatar (always goes to users/avatars with user_id)
    * POST /api/upload/avatar
+   * Body: { userId }
    */
   @Post('avatar')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadAvatar(@UploadedFile() file: Express.Multer.File) {
+  async uploadAvatar(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('userId') userId: number
+  ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    if (!userId) {
+      throw new BadRequestException('User ID is required');
+    }
 
-    const uploadedFile = await this.uploadService.uploadAvatar(file);
+    const uploadedFile = await this.uploadService.uploadAvatar(file, userId);
 
     return {
       success: true,
@@ -122,22 +145,25 @@ export class UploadController {
   /**
    * Upload any file
    * POST /api/upload/file
-   * Body: { purpose?: string } - Optional purpose
+   * Body: { entity?, purpose?, entityId? }
    */
   @Post('file')
   @UseInterceptors(FileInterceptor('file'))
   async uploadFile(
     @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
     @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
   ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
 
-    const uploadedFile = await this.uploadService.uploadFile(
-      file,
-      purpose || STORAGE_PURPOSES.OTHER,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.uploadFile(file, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
@@ -149,22 +175,25 @@ export class UploadController {
   /**
    * Upload multiple files
    * POST /api/upload/multiple
-   * Body: { purpose?: string } - Optional purpose for all files
+   * Body: { entity?, purpose?, entityId? }
    */
   @Post('multiple')
   @UseInterceptors(FilesInterceptor('files', 10)) // Max 10 files
   async uploadMultiple(
     @UploadedFiles() files: Express.Multer.File[],
+    @Body('entity') entity?: string,
     @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
   ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('No files uploaded');
     }
 
-    const uploadedFiles = await this.uploadService.uploadMultipleFiles(
-      files,
-      purpose || STORAGE_PURPOSES.OTHER,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFiles = await this.uploadService.uploadMultipleFiles(files, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
@@ -230,47 +259,209 @@ export class UploadController {
   }
 
   /**
-   * Upload thumbnail (specific endpoint for thumbnails)
-   * POST /api/upload/thumbnail
+   * Upload course thumbnail (specific endpoint for course thumbnails)
+   * POST /api/upload/course-thumbnail
+   * Body: { courseId, oldThumbnailUrl? }
    */
-  @Post('thumbnail')
+  @Post('course-thumbnail')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadThumbnail(@UploadedFile() file: Express.Multer.File) {
+  async uploadCourseThumbnail(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('courseId') courseId: number,
+    @Body('oldThumbnailUrl') oldThumbnailUrl?: string
+  ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    if (!courseId) {
+      throw new BadRequestException('Course ID is required');
+    }
 
-    const uploadedFile = await this.uploadService.uploadImage(
+    // Use safe update method instead of manual delete
+    const uploadedFile = await this.uploadService.updateCourseThumbnail(
       file,
-      STORAGE_PURPOSES.THUMBNAILS,
+      oldThumbnailUrl,
+      courseId
     );
 
     return {
       success: true,
-      message: 'Thumbnail uploaded successfully',
+      message: 'Course thumbnail uploaded successfully',
       file: uploadedFile,
     };
   }
 
   /**
-   * Upload course banner (specific endpoint for course banners)
-   * POST /api/upload/course-banner
+   * Update file - Generic update endpoint
+   * POST /api/upload/update-file
+   * Body: { entity?, purpose?, entityId?, oldFileUrl? }
    */
-  @Post('course-banner')
+  @Post('update-file')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadCourseBanner(@UploadedFile() file: Express.Multer.File) {
+  async updateFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
+    @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string,
+    @Body('oldFileUrl') oldFileUrl?: string
+  ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
 
-    const uploadedFile = await this.uploadService.uploadImage(
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.updateFile(
       file,
-      STORAGE_PURPOSES.COURSE_IMAGES,
+      oldFileUrl,
+      finalEntity,
+      finalPurpose,
+      finalEntityId
     );
 
     return {
       success: true,
-      message: 'Course banner uploaded successfully',
+      message: 'File updated successfully',
+      file: uploadedFile,
+    };
+  }
+
+  /**
+   * Update image
+   * POST /api/upload/update-image
+   * Body: { entity?, purpose?, entityId?, oldFileUrl? }
+   */
+  @Post('update-image')
+  @UseInterceptors(FileInterceptor('file'))
+  async updateImage(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
+    @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string,
+    @Body('oldFileUrl') oldFileUrl?: string
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.updateImage(
+      file,
+      oldFileUrl,
+      finalEntity,
+      finalPurpose,
+      finalEntityId
+    );
+
+    return {
+      success: true,
+      message: 'Image updated successfully',
+      file: uploadedFile,
+    };
+  }
+
+  /**
+   * Update video
+   * POST /api/upload/update-video
+   * Body: { entity?, purpose?, entityId?, oldFileUrl? }
+   */
+  @Post('update-video')
+  @UseInterceptors(FileInterceptor('file'))
+  async updateVideo(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('entity') entity?: string,
+    @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string,
+    @Body('oldFileUrl') oldFileUrl?: string
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.updateVideo(
+      file,
+      oldFileUrl,
+      finalEntity,
+      finalPurpose,
+      finalEntityId
+    );
+
+    return {
+      success: true,
+      message: 'Video updated successfully',
+      file: uploadedFile,
+    };
+  }
+
+  /**
+   * Update avatar
+   * POST /api/upload/update-avatar
+   * Body: { userId, oldAvatarUrl? }
+   */
+  @Post('update-avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  async updateAvatar(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('userId') userId: number,
+    @Body('oldAvatarUrl') oldAvatarUrl?: string
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    if (!userId) {
+      throw new BadRequestException('User ID is required');
+    }
+
+    const uploadedFile = await this.uploadService.updateAvatar(
+      file,
+      oldAvatarUrl,
+      userId
+    );
+
+    return {
+      success: true,
+      message: 'Avatar updated successfully',
+      file: uploadedFile,
+    };
+  }
+
+  /**
+   * Update lesson video
+   * POST /api/upload/update-lesson-video
+   * Body: { lessonId, oldVideoUrl? }
+   */
+  @Post('update-lesson-video')
+  @UseInterceptors(FileInterceptor('file'))
+  async updateLessonVideo(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('lessonId') lessonId: number,
+    @Body('oldVideoUrl') oldVideoUrl?: string
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    if (!lessonId) {
+      throw new BadRequestException('Lesson ID is required');
+    }
+
+    const uploadedFile = await this.uploadService.updateLessonVideo(
+      file,
+      oldVideoUrl,
+      lessonId
+    );
+
+    return {
+      success: true,
+      message: 'Lesson video updated successfully',
       file: uploadedFile,
     };
   }
@@ -278,18 +469,22 @@ export class UploadController {
   /**
    * Upload lesson video (specific endpoint for lesson videos)
    * POST /api/upload/lesson-video
+   * Body: { lessonId }
    */
   @Post('lesson-video')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadLessonVideo(@UploadedFile() file: Express.Multer.File) {
+  async uploadLessonVideo(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('lessonId') lessonId: number
+  ) {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    if (!lessonId) {
+      throw new BadRequestException('Lesson ID is required');
+    }
 
-    const uploadedFile = await this.uploadService.uploadVideo(
-      file,
-      STORAGE_PURPOSES.LESSON_VIDEOS,
-    );
+    const uploadedFile = await this.uploadService.uploadLessonVideo(file, lessonId);
 
     return {
       success: true,
@@ -299,24 +494,30 @@ export class UploadController {
   }
 
   /**
-   * Upload course preview video (specific endpoint for course preview videos)
-   * POST /api/upload/course-preview
+   * Upload image from base64 string (for CKEditor)
+   * POST /api/upload/base64-image
+   * Body: { base64, entity?, purpose?, entityId? }
    */
-  @Post('course-preview')
-  @UseInterceptors(FileInterceptor('file'))
-  async uploadCoursePreview(@UploadedFile() file: Express.Multer.File) {
-    if (!file) {
-      throw new BadRequestException('No file uploaded');
+  @Post('base64-image')
+  async uploadBase64Image(
+    @Body('base64') base64: string,
+    @Body('entity') entity?: string,
+    @Body('purpose') purpose?: string,
+    @Body('entityId') entityId?: string
+  ) {
+    if (!base64) {
+      throw new BadRequestException('Base64 string is required');
     }
 
-    const uploadedFile = await this.uploadService.uploadVideo(
-      file,
-      STORAGE_PURPOSES.PREVIEW_VIDEOS,
-    );
+    const finalEntity = entity || STORAGE_ENTITIES.OTHERS;
+    const finalPurpose = purpose || STORAGE_PURPOSES.OTHER_FILE;
+    const finalEntityId = entityId ? parseInt(entityId, 10) : undefined;
+
+    const uploadedFile = await this.uploadService.uploadImageFromBase64(base64, finalEntity, finalPurpose, finalEntityId);
 
     return {
       success: true,
-      message: 'Course preview video uploaded successfully',
+      message: 'Image uploaded successfully',
       file: uploadedFile,
     };
   }

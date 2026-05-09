@@ -1,0 +1,68 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run Backend",
+            "type": "shell",
+            "command": "npm run dev --prefix backend",
+            "presentation": {
+                "group": "logs",
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "Run Storage",
+            "type": "shell",
+            "command": "npm run dev --prefix storage-server",
+            "presentation": {
+                "group": "logs",
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "Run Website",
+            "type": "shell",
+            "command": "npm run dev --prefix website",
+            "presentation": {
+                "group": "logs",
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        },
+        {
+            "label": "Show Links",
+            "type": "shell",
+            "command":[
+                "cls;",
+                "Write-Host 'SERVICES URLS:' -ForegroundColor Cyan;",
+                "Write-Host '- Website: http://localhost:3000';",
+                "Write-Host '- Backend: http://localhost:4000';",
+                "Write-Host '- Storage: http://localhost:5000';",
+                "Write-Host ''"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true,
+                "clear": true
+            }
+        },
+        {
+            "label": "Start All Services",
+            "dependsOrder": "parallel",
+            "dependsOn": [
+                "Run Backend",
+                "Run Storage",
+                "Run Website",
+                "Show Links"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        }
+    ]
+}

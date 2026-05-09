@@ -1,9 +1,10 @@
-﻿import React, { useState, useEffect } from 'react';
-
+import React, { useState, useEffect } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
     ChevronDown,
     X,
     BookOpen,
+    Book,
     Layers,
     LayoutDashboard,
     FileText,
@@ -18,26 +19,19 @@ import {
     LineChart,
     GraduationCap,
     Files,
-    MonitorPlay,
-    ClipboardClock,
-    Book,
-    BookCopy,
-    BookText,
-    BookOpenText,
     FileChartPie,
+    BookText,
+    ClipboardClock,
     Award,
-    ClipboardList,
-    UserRoundCheck,
     FolderKanban,
+    UserRoundCheck,
     DollarSign,
     Repeat2,
     TrendingUp,
-    Wallet
-} from "lucide-react";
-
-import { NavLink, useLocation } from 'react-router-dom';
+    Wallet,
+    FolderOpen
+} from 'lucide-react';
 import { admin_routes } from '../page_routes';
-
 
 interface SidebarProps {
     isOpen: boolean;
@@ -46,17 +40,6 @@ interface SidebarProps {
 
 const menuItems = [
     { name: 'Tổng quan', icon: <LayoutDashboard />, path: '/' + admin_routes.base + admin_routes.dashboard },
-    {
-        name: 'Quản lý lớp học',
-        icon: <BookOpen />,
-        subItems: [
-            { name: 'Tổng quan lớp học', icon: <FileChartPie />, path: '/' + admin_routes.base + admin_routes.classes_overview },
-            { name: 'Tất cả lớp học', icon: <BookOpenText />, path: '/' + admin_routes.base + admin_routes.all_classes },
-            { name: 'Lịch học', icon: <Calendar />, path: '/' + admin_routes.base + admin_routes.schedule },
-            { name: 'Điểm lớp học', icon: <BadgeCheck />, path: '/' + admin_routes.base + admin_routes.class_grades },
-            { name: `Tài liệu`, icon: <Files />, path: '/' + admin_routes.base + admin_routes.documents },
-        ]
-    },
     {
         name: 'Quản lý khóa học', icon: <Book />,
         subItems: [
@@ -67,6 +50,7 @@ const menuItems = [
             { name: 'Chứng chỉ', icon: <Award />, path: '/' + admin_routes.base + admin_routes.certificates },
         ]
     },
+    { name: 'Quản lý danh mục', icon: <FolderOpen />, path: '/' + admin_routes.base + admin_routes.category_management },
     { name: 'CMS', icon: <FolderKanban />, path: '/' + admin_routes.base + admin_routes.cms },
 
     { name: 'Quản lý học viên', icon: <Users />, path: '/' + admin_routes.base + admin_routes.student_management },

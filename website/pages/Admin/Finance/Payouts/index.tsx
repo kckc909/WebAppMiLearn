@@ -1,6 +1,30 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Search, DollarSign, CheckCircle, Clock, Send } from 'lucide-react';
-import { usePayouts } from '../../../../hooks/usePayouts';
+// Custom hook for payouts
+const usePayouts = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const refetch = async () => {
+        try {
+            setLoading(true);
+            // Mock payouts data for now - will be replaced with real API
+            const mockPayouts = [];
+            setData(mockPayouts);
+            setLoading(false);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch payouts');
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        refetch();
+    }, []);
+
+    return { data, loading, error, refetch };
+};
 
 const AdminPayouts: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');

@@ -14,11 +14,28 @@ export interface Account {
     email: string;
     password_hash: string;
     avatar_url?: string | null;
-    role?: number | null | string ;
+    role?: number | null | string;
     status?: number | null;
     created_at?: DateTimeString | null;
     updated_at?: DateTimeString | null;
 }
+
+export type Certificate = {
+    id: number;
+    courseId?: number;
+    courseTitle: string;
+    instructor: string;
+    instructorName?: string;
+    category: string;
+    completedAt?: string;
+    issuedDate?: string;
+    certificateCode: string;
+    certificateUrl: string;
+    verificationUrl: string;
+    user_id: number;
+    studentName?: string;
+    studentId?: number;
+};
 
 export interface AdminLog {
     id: ID;
@@ -27,117 +44,6 @@ export interface AdminLog {
     target_table?: string | null;
     target_id?: number | null;
     created_at?: DateTimeString | null;
-}
-
-export interface Certificate {
-    id: ID;
-    student_id: ID;
-    course_id: ID;
-    certificate_code?: string | null;
-    issued_at?: DateTimeString | null;
-    pdf_url?: string | null;
-}
-
-export interface ClassAssignment {
-    id: ID;
-    class_id: ID;
-    title?: string | null;
-    description?: string | null;
-    file_url?: string | null;
-    due_date?: DateTimeString | null;
-    created_at?: DateTimeString | null;
-}
-
-export interface ClassCalendar {
-    id: ID;
-    class_id: ID;
-    title?: string | null;
-    description?: string | null;
-    event_date?: DateTimeString | null;
-    duration_minutes?: number | null;
-    lesson?: number | null;
-}
-
-export interface ClassExamResult {
-    id: ID;
-    exam_id: ID;
-    student_id: ID;
-    score?: number | null; // decimal
-    feedback?: string | null;
-    graded_at?: DateTimeString | null;
-}
-
-export interface ClassExam {
-    id: ID;
-    class_id: ID;
-    title?: string | null;
-    exam_type?: ClassExamsExamType | null;
-    total_score?: number | null; // decimal
-    created_at?: DateTimeString | null;
-}
-
-export interface ClassMaterial {
-    id: ID;
-    class_id: ID;
-    title?: string | null;
-    description?: string | null;
-    file_url?: string | null;
-    uploaded_at?: DateTimeString | null;
-}
-
-export interface ClassStudent {
-    id: ID;
-    class_id: ID;
-    student_id: ID;
-    joined_at?: DateTimeString | null;
-    status?: number | null;
-}
-
-export interface ClassSubmission {
-    id: ID;
-    assignment_id: ID;
-    student_id: ID;
-    submission_url?: string | null;
-    submitted_at?: DateTimeString | null;
-    grade?: number | null; // decimal
-    feedback?: string | null;
-}
-
-export interface Class {
-    id: ID;
-    course_id: ID;
-    instructor_id: ID;
-    title: string;
-    description?: string | null;
-    start_date?: DateTimeString | null;
-    end_date?: DateTimeString | null;
-    meeting_link?: string | null;
-    status?: number | null;
-    created_at?: DateTimeString | null;
-}
-
-export interface ContentIde {
-    id: ID;
-    user_id: ID;
-    content_id: ID;
-    language: string;
-    content?: string | null;
-    test_results?: any | null; // JSON
-    status?: number | null;
-    editor_config?: any | null; // JSON
-}
-
-export interface ContentIdeStarter {
-    id: ID;
-    content_id: ID;
-    language: string;
-    content?: string | null;
-}
-
-export interface CourseCategory {
-    id: ID;
-    name: string;
-    parent_id?: number | null;
 }
 
 export interface CourseEnrollment {
@@ -150,82 +56,37 @@ export interface CourseEnrollment {
     status?: number | null;
 }
 
-export interface CourseLesson {
-    id: ID;
-    section_id: ID;
-    title: string;
-    order_index?: number | null;
-    layout?: number | null;
-}
-
-export interface CourseProgress {
-    id: ID;
-    enrollment_id: ID;
-    lesson_id: ID;
-    is_completed?: boolean | null;
-    completed_at?: DateTimeString | null;
-}
-
-export interface CourseReview {
-    id: ID;
-    course_id: ID;
-    student_id: ID;
-    rating?: number | null;
-    comment?: string | null;
-    created_at?: DateTimeString | null;
-}
-
-export interface CourseSection {
-    id: ID;
-    course_id: ID;
-    title: string;
-    order_index?: number | null;
+export enum CourseStatus {
+    DRAFT = 'DRAFT',
+    PENDING = 'PENDING',
+    PUBLISHED = 'PUBLISHED',
+    REJECTED = 'REJECTED',
+    ARCHIVED = 'ARCHIVED'
 }
 
 export interface Course {
     id: ID;
     instructor_id: ID;
-    category_id?: number | null;
+    category_id: number; // REQUIRED
     title: string;
+    slug: string; // NEW - required
     short_description?: string | null;
     description?: string | null;
-    level?: number | string;
+    level?: string | null;
     language?: string | null;
     price?: number | null;
     discount_price?: number | null;
-    thumbnail?: string | null;
-    complete_at?: number | null;
-    status?: number | null;
+    thumbnail_url?: string | null; // RENAMED from thumbnail
+    status?: CourseStatus; // ENUM instead of number
+    parent_course_id?: number | null; // NEW
+    is_ai_generated?: boolean; // NEW
+    ai_flagged?: boolean; // NEW
+    review_notes?: string | null; // NEW
+    allow_preview?: boolean; // NEW
+    requirements?: any; // NEW - JSON
+    what_you_will_learn?: any; // NEW - JSON
     created_at?: DateTimeString | null;
-}
-
-export interface InstructorVerification {
-    id: ID;
-    user_id: ID;
-    experience?: string | null;
-    education?: string | null;
-    documents_url?: string | null;
-    status?: number | null;
-    created_at?: DateTimeString | null;
-}
-
-export interface LessonContent {
-    id: ID;
-    lesson_id: ID;
-    position: number;
-    order_index: number;
-    type: number;
-    content_data?: any | null; // JSON
-}
-
-export interface Message {
-    id: ID;
-    conversation_id?: number | null;
-    sender_id: ID;
-    receiver_id: ID;
-    message: string;
-    status?: number | null;
-    created_at?: DateTimeString | null;
+    updated_at?: DateTimeString | null; // NEW
 }
 
 export interface Notification {
@@ -264,25 +125,6 @@ export interface Transaction {
     created_at?: DateTimeString | null;
 }
 
-export interface UserProfile {
-    id: ID;
-    user_id: ID;
-    bio?: string | null;
-    phone?: string | null;
-    gender?: number | null;
-    dob?: DateTimeString | null;
-    job_title?: string | null;
-    social_links?: any | null; // JSON
-    country?: string | null;
-    language?: string | null;
-}
-
-export interface Cus_User {
-    id: string;
-    name: string;
-    avatar: string;
-}
-
 export interface Instructor {
     id: number;
     name: string;
@@ -310,7 +152,7 @@ export interface CourseWithRelations extends Course {
     instructor?: Instructor;
     rating?: number;
     reviewsCount?: number;
-    level?: string | number; // 'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels' | number
+    level?: string; // 'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels'
     duration?: string;
     lectures?: number;
     whatYouWillLearn?: string[];
@@ -381,32 +223,6 @@ export interface EnrolledCourse extends CourseWithRelations {
     certificateUrl?: string;
 }
 
-export interface ClassSession {
-    id: number;
-    title: string;
-    instructor: string;
-    startTime: string; // ISO string
-    endTime: string;
-    meetingLink: string;
-    isLive: boolean;
-}
-
-export interface ClassAssignmentUI extends ClassAssignment {
-    classId?: number;
-    deadline?: string;
-    status?: number; // 'pending' | 'submitted' | 'graded' | 'late'
-    grade?: number;
-}
-
-export interface StudentClass {
-    id: number;
-    name: string;
-    instructor: string;
-    schedule: string; // e.g., "Mon, Wed 19:00"
-    nextSession?: ClassSession;
-    progress: number;
-}
-
 export interface AuditLog extends AdminLog {
     user?: string;
     target?: string;
@@ -420,17 +236,4 @@ export interface AccountUI extends Account {
     avatar?: string;
 }
 
-export interface CreateUserDto {
-    name: string;
-    email: string;
-    password: string;
-    role?: Account['role'];
-    status?: Account['status'];
-}
-
-export interface UpdateUserDto {
-    name?: string;
-    email?: string;
-    role?: Account['role'];
-}
 

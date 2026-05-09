@@ -1,11 +1,14 @@
-﻿
+
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChevronDown, ChevronDownIcon, LayoutDashboard, LogOut, Settings, User, Users, GraduationCap, Shield, ShoppingCart } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, ChevronDownIcon, LayoutDashboard, LogOut, Settings, User, Users, GraduationCap, Shield, ShoppingCart, Trophy, Award } from 'lucide-react';
 import { student_routes, instructor_routes, admin_routes } from '../page_routes'
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
-import { UserRole } from '../../mock-db/enums.mock';
+import { UserRole } from '../../types/enums';
+import { getStorageUrl } from '../../utils/storageUrl';
+import { LevelBadge } from '../../components/gamification/LevelBadge';
+import { NotificationBell } from '../../components/notifications/NotificationBell';
 
 const NavItem: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => (
   <NavLink
@@ -56,12 +59,20 @@ const Header: React.FC = () => {
             <nav className="hidden items-center space-x-6 md:flex">
               <NavItem to={isAuthenticated ? '/' + student_routes.dashboard : student_routes.home}>Trang chủ</NavItem>
               <NavItem to={'/' + student_routes.courses}>Khóa học</NavItem>
-              <NavItem to={'/' + student_routes.become_instructor}>Trở thành giảng viên</NavItem>
+              {/* Chỉ hiển thị "Trở thành giảng viên" cho student hoặc chưa đăng nhập */}
+              {(!isAuthenticated || user?.role === 'STUDENT') && (
+                <NavItem to={'/' + student_routes.become_instructor}>Trở thành giảng viên</NavItem>
+              )}
               <NavItem to={'/' + student_routes.about}>Giới thiệu</NavItem>
             </nav>
           </div>
 
           <div className="hidden items-center space-x-4 md:flex">
+            {/* Notification Bell */}
+            {isAuthenticated && (
+              <NotificationBell useRealData={true} />
+            )}
+
             {/* Cart Icon */}
             <Link
               to="/cart"
@@ -82,9 +93,18 @@ const Header: React.FC = () => {
                   onClick={() => setIsAvatarOpen(!isAvatarOpen)}
                   className="flex items-center space-x-2 focus:outline-none"
                 >
-                  {/* User */}
-                  <span className="text-sm font-medium text-slate-700 hidden lg:block">Hi, {user?.full_name || 'User'}</span>
-                  <img src={user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'} alt="User Avatar" className="h-9 w-9 rounded-full border border-slate-200" />
+                  <span className="text-sm font-medium text-slate-700 hidden lg:block">Hi, {user?.full_name || user?.username || 'User'}</span>
+                  
+                  <div className="relative">
+                    <img 
+                      src={getStorageUrl(user?.avatar_url) || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'} 
+                      alt="User Avatar" 
+                      className="h-9 w-9 rounded-full border border-slate-200"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = 'https://api.dicebear.com/7.x/avataaars/svg?seed=default';
+                      }}
+                    />
+                  </div>
 
                   <ChevronDownIcon className='w-5 h-5 text-slate-500' />
                 </button>
@@ -108,19 +128,19 @@ const Header: React.FC = () => {
                     </Link>
 
                     <Link
-                      to={'/' + student_routes.my_classes}
+                      to={'/' + student_routes.leaderboard}
                       className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
                     >
-                      <Users className="mr-3 h-5 w-5" />
-                      Lớp học của tôi
+                      <Trophy className="mr-3 h-5 w-5" />
+                      Bảng xếp hạng
                     </Link>
 
                     <Link
-                      to={'/' + student_routes.schedule}
+                      to={'/' + student_routes.achievements}
                       className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
                     >
-                      <CalendarDays className="mr-3 h-5 w-5" />
-                      Lịch học
+                      <Award className="mr-3 h-5 w-5" />
+                      Thành tựu
                     </Link>
 
                     <Link
@@ -152,7 +172,7 @@ const Header: React.FC = () => {
                     <div className="border-t border-slate-100 my-1"></div>
 
                     {/* Role-based navigation */}
-                    {(user?.role == UserRole.INSTRUCTOR || user?.role == 1) && (
+                    {user?.role == 'INSTRUCTOR' && (
                       <Link
                         to={'/instructor/' + instructor_routes.dashboard}
                         className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
@@ -162,7 +182,7 @@ const Header: React.FC = () => {
                       </Link>
                     )}
 
-                    {(user?.role == UserRole.ADMIN || user?.role == 0) && (
+                    {user?.role == 'ADMIN' && (
                       <Link
                         to={'/admin/' + admin_routes.dashboard}
                         className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
@@ -172,7 +192,17 @@ const Header: React.FC = () => {
                       </Link>
                     )}
 
-                    {(user?.role == UserRole.INSTRUCTOR || user?.role == UserRole.ADMIN || user?.role == 1 || user?.role == 0) && <div className="border-t border-slate-100 my-1"></div>}
+                    {(user?.role == 'SUPER_ADMIN') && (
+                      <Link
+                        to={'/superadmin/dashboard'}
+                        className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
+                      >
+                        <Shield className="mr-3 h-5 w-5" />
+                        Trang Super Admin
+                      </Link>
+                    )}
+
+                    {(user?.role == 'INSTRUCTOR' || user?.role == 'ADMIN' || user?.role == 'SUPER_ADMIN') && <div className="border-t border-slate-100 my-1"></div>}
 
                     <button
                       onClick={handleLogout}
@@ -212,11 +242,18 @@ const Header: React.FC = () => {
             {isAuthenticated ? (
               <>
                 <div className="flex items-center space-x-3 mb-4 pb-4 border-b border-slate-100">
-                  <img src={user?.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'} alt="Avatar" className="w-10 h-10 rounded-full" />
+                  <img 
+                    src={getStorageUrl(user?.avatar_url) || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'} 
+                    alt="Avatar" 
+                    className="w-10 h-10 rounded-full"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = 'https://api.dicebear.com/7.x/avataaars/svg?seed=default';
+                    }}
+                  />
                   <div>
-                    <p className="font-bold text-secondary">{user?.full_name || 'User'}</p>
+                    <p className="font-bold text-secondary">{user?.full_name || user?.username || 'User'}</p>
                     <p className="text-xs text-slate-500">
-                      {user?.role == UserRole.SUPER_ADMIN ? 'Super Admin' : user?.role == UserRole.ADMIN ? 'Quản trị viên' : user?.role == UserRole.INSTRUCTOR ? 'Giảng viên' : 'Học viên'}
+                      {user?.role == 'SUPER_ADMIN' ? 'Super Admin' : user?.role == 'ADMIN' ? 'Quản trị viên' : user?.role == 'INSTRUCTOR' ? 'Giảng viên' : 'Học viên'}
                     </p>
                   </div>
                 </div>
@@ -227,9 +264,12 @@ const Header: React.FC = () => {
                   <div className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary">
                     <NavItem to={'/' + student_routes.courses}>Khóa học</NavItem>
                   </div>
-                  <div className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary">
-                    <NavItem to={'/' + student_routes.become_instructor}>Trở thành giảng viên</NavItem>
-                  </div>
+                  {/* Chỉ hiển thị "Trở thành giảng viên" cho student */}
+                  {user?.role === 'STUDENT' && (
+                    <div className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary">
+                      <NavItem to={'/' + student_routes.become_instructor}>Trở thành giảng viên</NavItem>
+                    </div>
+                  )}
                   <div className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary">
                     <NavItem to={'/' + student_routes.about}>Giới thiệu</NavItem>
                   </div>
@@ -253,19 +293,19 @@ const Header: React.FC = () => {
                 </Link>
 
                 <Link
-                  to={'/' + student_routes.my_classes}
+                  to={'/' + student_routes.leaderboard}
                   className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
                 >
-                  <Users className="mr-3 h-5 w-5" />
-                  Lớp học của tôi
+                  <Trophy className="mr-3 h-5 w-5" />
+                  Bảng xếp hạng
                 </Link>
 
                 <Link
-                  to={'/' + student_routes.schedule}
+                  to={'/' + student_routes.achievements}
                   className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
                 >
-                  <CalendarDays className="mr-3 h-5 w-5" />
-                  Lịch học
+                  <Award className="mr-3 h-5 w-5" />
+                  Thành tựu
                 </Link>
 
                 <Link
@@ -297,7 +337,7 @@ const Header: React.FC = () => {
                 <div className="border-t border-slate-100 my-1"></div>
 
                 {/* Role-based navigation for mobile */}
-                {(user?.role == UserRole.INSTRUCTOR || user?.role === 1) && (
+                {user?.role == 'INSTRUCTOR' && (
                   <Link
                     to={'/instructor/' + instructor_routes.dashboard}
                     className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
@@ -307,7 +347,7 @@ const Header: React.FC = () => {
                   </Link>
                 )}
 
-                {(user?.role == UserRole.ADMIN || user?.role === 0) && (
+                {user?.role == 'ADMIN' && (
                   <Link
                     to={'/admin/' + admin_routes.dashboard}
                     className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
@@ -317,7 +357,17 @@ const Header: React.FC = () => {
                   </Link>
                 )}
 
-                {(user?.role == UserRole.INSTRUCTOR || user?.role == UserRole.ADMIN || user?.role === 1 || user?.role === 0) && <div className="border-t border-slate-100 my-1"></div>}
+                {(user?.role == 'SUPER_ADMIN') && (
+                  <Link
+                    to={'/superadmin/dashboard'}
+                    className="flex items-center px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary"
+                  >
+                    <Shield className="mr-3 h-5 w-5" />
+                    Trang Super Admin
+                  </Link>
+                )}
+
+                {(user?.role == 'INSTRUCTOR' || user?.role == 'ADMIN' || user?.role == 'SUPER_ADMIN') && <div className="border-t border-slate-100 my-1"></div>}
 
                 <button onClick={handleLogout} className="text-left text-sm font-medium text-red-600 py-2">Đăng xuất</button>
               </>
@@ -325,6 +375,7 @@ const Header: React.FC = () => {
               <>
                 <NavItem to={'/' + student_routes.home}>Trang chủ</NavItem>
                 <NavItem to={'/' + student_routes.courses}>Khóa học</NavItem>
+                {/* Chỉ hiển thị "Trở thành giảng viên" cho người chưa đăng nhập */}
                 <NavItem to={'/' + student_routes.become_instructor}>Trở thành giảng viên</NavItem>
                 <NavItem to={'/' + student_routes.about}>Giới thiệu</NavItem>
                 <div className="flex items-center space-x-2 pt-2 border-t border-slate-200">

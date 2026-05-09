@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
+import { 
     Plus,
     X,
     Upload,
@@ -14,9 +14,40 @@ import {
     Loader2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useInstructorCourses } from '../../../../hooks/useApi';
-import { DbCoursesApi } from '../../../../API/implementations/db/DbCoursesApi';
+import { getStorageUrl } from '@/utils/storageUrl';
+import { instructorsApi } from '../../../../api/instructors.api';
+import { coursesApi } from '../../../../api/courses.api';
 import { useAuth } from '../../../../contexts/AuthContext';
+
+// Custom hook for instructor courses
+const useInstructorCourses = (instructorId?: number) => {
+    const [courses, setCourses] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchCourses = async () => {
+        try {
+            setLoading(true);
+            const response = await instructorsApi.getCourses(instructorId);
+            setCourses(response.data || []);
+            setError(null);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch courses');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (instructorId) {
+            fetchCourses();
+        } else {
+            setLoading(false);
+        }
+    }, [instructorId]);
+
+    return { data: courses, loading, error, refetch: fetchCourses };
+};
 
 const CreateCoursePage: React.FC = () => {
     const navigate = useNavigate();
@@ -28,9 +59,10 @@ const CreateCoursePage: React.FC = () => {
     const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
     const [thumbnailPreview, setThumbnailPreview] = useState<string>('');
     const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
+    const [categorySearch, setCategorySearch] = useState('');
+    const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
 
-    const coursesApi = new DbCoursesApi();
-
+    
     // Get ALL courses for this instructor (not just PUBLISHED)
     const { data: allCourses, loading, error, refetch } = useInstructorCourses(user?.id);
 
@@ -60,7 +92,8 @@ const CreateCoursePage: React.FC = () => {
         short_description: '',
         category_id: '',
         level: 'ALL_LEVELS',
-        thumbnail: ''
+        language: 'Vietnamese',
+        thumbnail_url: ''
     });
 
     const handleThumbnailChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,48 +106,50 @@ const CreateCoursePage: React.FC = () => {
             return;
         }
 
-        // Validate file size (max 5MB)
-        if (file.size > 5 * 1024 * 1024) {
-            toast.error('Kích thước ảnh không được vượt quá 5MB');
-            return;
-        }
-
         setThumbnailFile(file);
 
-        // Create preview
+        // Create preview only (don't upload yet)
         const reader = new FileReader();
         reader.onloadend = () => {
             setThumbnailPreview(reader.result as string);
         };
         reader.readAsDataURL(file);
 
-        // Upload to server
-        await uploadThumbnail(file);
+        // Don't upload immediately - will upload on save
     };
 
     const uploadThumbnail = async (file: File) => {
         setIsUploadingThumbnail(true);
         try {
-            const formData = new FormData();
-            formData.append('file', file);
-
-            const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/upload/image`, {
-                method: 'POST',
-                body: formData,
+            // Upload to courses/thumbnails (without entityId since course doesn't exist yet)
+            const response = await instructorsApi.uploadImage(file, {
+                entity: 'courses',
+                purpose: 'thumbnails'
             });
 
-            if (response.ok) {
-                const data = await response.json();
-                const imageUrl = data.url || data.data?.url;
-                setNewCourse({ ...newCourse, thumbnail: imageUrl });
-                toast.success('Upload ảnh thành công!');
+            console.log('📤 Full upload response:', response);
+
+            if (response.success) {
+                // API wrapper now returns: { success: true, data: { url, fileName, ... } }
+                const url = (response as any).data?.url || '';
+                console.log('📤 Extracted URL:', url);
+                
+                if (!url) {
+                    console.error('📤 No URL in response:', response);
+                    toast.error('Không nhận được đường dẫn file từ server');
+                    return { success: false, error: 'No URL returned' };
+                }
+                
+                setNewCourse({ ...newCourse, thumbnail_url: url });
+                return response;
             } else {
-                toast.error('Upload ảnh thất bại');
+                toast.error(response.error || 'Upload ảnh thất bại');
+                return response;
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('Upload error:', error);
-            toast.error('Có lỗi xảy ra khi upload ảnh');
+            toast.error(error.message || 'Có lỗi xảy ra khi upload ảnh');
+            return { success: false, error: error.message };
         } finally {
             setIsUploadingThumbnail(false);
         }
@@ -126,35 +161,38 @@ const CreateCoursePage: React.FC = () => {
             return;
         }
 
-        const accountData = sessionStorage.getItem('Account');
-        if (!accountData) {
+        if (!user) {
             toast.error('Vui lòng đăng nhập');
             return;
         }
 
-        const account = JSON.parse(accountData);
         setIsCreating(true);
 
         try {
-            const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/courses`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    instructor_id: account.id,
-                    title: newCourse.title,
-                    short_description: newCourse.short_description,
-                    category_id: newCourse.category_id ? Number(newCourse.category_id) : null,
-                    level: newCourse.level,
-                    thumbnail: newCourse.thumbnail || null,
-                }),
+            // Upload thumbnail first if exists
+            let thumbnailUrl = undefined;
+            if (thumbnailFile) {
+                const uploadResponse = await uploadThumbnail(thumbnailFile);
+                if (uploadResponse.success && (uploadResponse as any).data?.url) {
+                    thumbnailUrl = (uploadResponse as any).data.url;
+                } else {
+                    toast.error('Upload ảnh thất bại, vui lòng thử lại');
+                    return;
+                }
+            }
+
+            const response = await instructorsApi.createCourse(user.id, {
+                title: newCourse.title,
+                short_description: newCourse.short_description,
+                category_id: newCourse.category_id ? Number(newCourse.category_id) : undefined,
+                level: newCourse.level,
+                thumbnail_url: thumbnailUrl,
+                price: 0, // Default price
+                language: newCourse.language || 'Vietnamese'
             });
 
-            if (response.ok) {
-                const data = await response.json();
-                const courseId = data.data?.id || data.id;
+            if (response.success) {
+                const courseId = response.data?.id;
 
                 toast.success('Tạo khóa học thành công!');
                 setShowCreateDialog(false);
@@ -166,8 +204,7 @@ const CreateCoursePage: React.FC = () => {
                 // Navigate to course detail page
                 navigate(`/instructor/courses/${courseId}`);
             } else {
-                const errorData = await response.json();
-                toast.error(errorData.message || 'Không thể tạo khóa học');
+                toast.error(response.error || 'Không thể tạo khóa học');
             }
         } catch (error: any) {
             console.error('Create course error:', error);
@@ -182,7 +219,7 @@ const CreateCoursePage: React.FC = () => {
 
         try {
             const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/courses/${id}`, {
+            const response = await fetch(`${API_BASE_URL}/api/courses/${id}`, {
                 method: 'DELETE',
             });
 
@@ -203,11 +240,24 @@ const CreateCoursePage: React.FC = () => {
             short_description: '',
             category_id: '',
             level: 'ALL_LEVELS',
-            thumbnail: ''
+            language: 'Vietnamese',
+            thumbnail_url: ''
         });
         setThumbnailFile(null);
         setThumbnailPreview('');
+        setCategorySearch('');
+        setShowCategoryDropdown(false);
     };
+
+    // Filter categories based on search
+    const filteredCategories = categories.filter(cat => 
+        cat.name.toLowerCase().includes(categorySearch.toLowerCase()) ||
+        (cat.description && cat.description.toLowerCase().includes(categorySearch.toLowerCase()))
+    );
+
+    // Get selected category name for display
+    const selectedCategory = categories.find(cat => cat.id === Number(newCourse.category_id));
+    const selectedCategoryName = selectedCategory ? `${selectedCategory.icon || ''} ${selectedCategory.name}`.trim() : '';
 
     if (loading) {
         return (
@@ -253,7 +303,7 @@ const CreateCoursePage: React.FC = () => {
                         >
                             <div className="relative">
                                 <img
-                                    src={draft.thumbnail || `https://picsum.photos/seed/draft${draft.id}/400/200`}
+                                    src={getStorageUrl(draft.thumbnail) || `https://picsum.photos/seed/draft${draft.id}/400/200`}
                                     alt={draft.title}
                                     className="w-full h-40 object-cover"
                                 />
@@ -368,7 +418,7 @@ const CreateCoursePage: React.FC = () => {
                                             onClick={() => {
                                                 setThumbnailFile(null);
                                                 setThumbnailPreview('');
-                                                setNewCourse({ ...newCourse, thumbnail: '' });
+                                                setNewCourse({ ...newCourse, thumbnail_url: '' });
                                             }}
                                             className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
                                         >
@@ -413,25 +463,99 @@ const CreateCoursePage: React.FC = () => {
                                 />
                             </div>
 
-                            {/* Category */}
+                            {/* Category with Search */}
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-2">
                                     Danh mục
                                 </label>
-                                <select
-                                    value={newCourse.category_id}
-                                    onChange={(e) => setNewCourse({ ...newCourse, category_id: e.target.value })}
-                                    className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-primary"
-                                >
-                                    <option value="">Chọn danh mục</option>
-                                    {categories.map((cat) => (
-                                        <option key={cat.id} value={cat.id}>
-                                            {cat.icon && `${cat.icon} `}{cat.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        value={categorySearch || selectedCategoryName}
+                                        onChange={(e) => {
+                                            setCategorySearch(e.target.value);
+                                            setShowCategoryDropdown(true);
+                                        }}
+                                        onFocus={() => setShowCategoryDropdown(true)}
+                                        placeholder="Tìm kiếm danh mục..."
+                                        className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-primary"
+                                    />
+                                    
+                                    {/* Dropdown */}
+                                    {showCategoryDropdown && (
+                                        <>
+                                            {/* Backdrop to close dropdown */}
+                                            <div 
+                                                className="fixed inset-0 z-10"
+                                                onClick={() => {
+                                                    setShowCategoryDropdown(false);
+                                                    setCategorySearch('');
+                                                }}
+                                            />
+                                            
+                                            {/* Dropdown menu */}
+                                            <div className="absolute z-20 w-full mt-1 bg-white border border-slate-300 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+                                                {filteredCategories.length > 0 ? (
+                                                    <>
+                                                        {/* Clear selection option */}
+                                                        {newCourse.category_id && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setNewCourse({ ...newCourse, category_id: '' });
+                                                                    setCategorySearch('');
+                                                                    setShowCategoryDropdown(false);
+                                                                }}
+                                                                className="w-full px-4 py-3 text-left hover:bg-slate-50 border-b border-slate-200 text-slate-500 italic"
+                                                            >
+                                                                Bỏ chọn danh mục
+                                                            </button>
+                                                        )}
+                                                        
+                                                        {filteredCategories.map((cat) => (
+                                                            <button
+                                                                key={cat.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setNewCourse({ ...newCourse, category_id: cat.id.toString() });
+                                                                    setCategorySearch('');
+                                                                    setShowCategoryDropdown(false);
+                                                                }}
+                                                                className={`w-full px-4 py-3 text-left hover:bg-primary/5 transition-colors ${
+                                                                    Number(newCourse.category_id) === cat.id ? 'bg-primary/10 font-semibold' : ''
+                                                                }`}
+                                                            >
+                                                                <div className="flex items-center gap-2">
+                                                                    {cat.icon && <span className="text-lg">{cat.icon}</span>}
+                                                                    <div className="flex-1">
+                                                                        <div className="font-medium text-secondary">{cat.name}</div>
+                                                                        {cat.description && (
+                                                                            <div className="text-xs text-slate-500 mt-0.5">{cat.description}</div>
+                                                                        )}
+                                                                    </div>
+                                                                    {Number(newCourse.category_id) === cat.id && (
+                                                                        <svg className="w-5 h-5 text-primary" fill="currentColor" viewBox="0 0 20 20">
+                                                                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                                                                        </svg>
+                                                                    )}
+                                                                </div>
+                                                            </button>
+                                                        ))}
+                                                    </>
+                                                ) : (
+                                                    <div className="px-4 py-8 text-center text-slate-500">
+                                                        <p className="text-sm">Không tìm thấy danh mục</p>
+                                                        <p className="text-xs mt-1">Thử tìm kiếm với từ khóa khác</p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Chọn danh mục phù hợp giúp học viên dễ tìm thấy khóa học
+                                    {newCourse.category_id 
+                                        ? `Đã chọn: ${selectedCategoryName}` 
+                                        : 'Chọn danh mục phù hợp giúp học viên dễ tìm thấy khóa học (không bắt buộc)'}
                                 </p>
                             </div>
 
@@ -481,7 +605,7 @@ const CreateCoursePage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Description */}
+                            {/* Short Description */}
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-2">
                                     Mô tả ngắn
@@ -489,13 +613,19 @@ const CreateCoursePage: React.FC = () => {
                                 <textarea
                                     value={newCourse.short_description}
                                     onChange={(e) => setNewCourse({ ...newCourse, short_description: e.target.value })}
-                                    placeholder="Mô tả ngắn gọn về khóa học, nội dung chính và lợi ích học viên nhận được..."
+                                    placeholder="Mô tả ngắn gọn về khóa học (tối đa 500 ký tự)..."
                                     rows={4}
+                                    maxLength={500}
                                     className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-primary resize-none"
                                 />
-                                <p className="text-xs text-slate-500 mt-1">
-                                    Mô tả hấp dẫn sẽ thu hút nhiều học viên hơn
-                                </p>
+                                <div className="flex justify-between items-center mt-1">
+                                    <p className="text-xs text-slate-500">
+                                        Mô tả ngắn sẽ hiển thị trong danh sách khóa học
+                                    </p>
+                                    <p className="text-xs text-slate-400">
+                                        {newCourse.short_description.length}/500
+                                    </p>
+                                </div>
                             </div>
                         </div>
 

@@ -1,9 +1,13 @@
-﻿import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useCourses, useCategories, useMyEnrollments } from '../../../hooks/useApi';
-import CourseCard from '../../../components/CourseCard';
-import { Loader2, BookOpen, Search, Filter, X, ChevronLeft, ChevronRight, GraduationCap } from 'lucide-react';
-import { ErrorState, EmptyState } from '../../../components/DataStates';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useCourseCatalog } from '../../../hooks/useCourses';
+import { useMyEnrollments } from '../../../hooks/useEnrollments';
+import CourseCardWithPreview from '../../../components/course/CourseCardWithPreview';
+import { Search, Filter, X, ChevronLeft, ChevronRight, GraduationCap } from 'lucide-react';
+import { LoadingSpinner } from '../../../components/common/LoadingSpinner';
+import { ErrorMessage } from '../../../components/common/ErrorMessage';
+import { EmptyState } from '../../../components/common/EmptyState';
 
 // Level enum matching database
 type LevelType = 'ALL_LEVELS' | 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
@@ -44,6 +48,7 @@ const FilterCheckbox: React.FC<{
 
 const CoursesPage: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
+    const { user } = useAuth();
 
     // State
     const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
@@ -53,30 +58,18 @@ const CoursesPage: React.FC = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [showMobileFilter, setShowMobileFilter] = useState(false);
 
-    // Get current user from localStorage
-    const getCurrentUser = (): { id: number } | null => {
-        try {
-            const accountData = sessionStorage.getItem('Account');
-            if (accountData) {
-                return JSON.parse(accountData);
-            }
-        } catch {
-            return null;
-        }
-        return null;
-    };
+    const isLoggedIn = !!user?.id;
 
-    const currentUser = getCurrentUser();
-    const isLoggedIn = !!currentUser?.id;
+    // API calls using React Query hooks
+    const { data: coursesResponse, isLoading: loading, error, refetch } = useCourseCatalog();
+    const { data: enrollmentsResponse } = useMyEnrollments(user?.id);
 
-    // API calls
-    const { data: courses, loading, error, refetch } = useCourses({
-        search: searchParams.get('search') || undefined
-    });
-    const { data: categories } = useCategories();
+    // Extract data from API response
+    const courses = coursesResponse?.data || [];
+    const enrollments = enrollmentsResponse?.data || [];
 
-    // Fetch enrollments for logged-in user
-    const { data: enrollments, loading: enrollmentsLoading } = useMyEnrollments(currentUser?.id || 0);
+    // Mock categories for now (can be replaced with real API later)
+    const categories: any[] = [];
 
     // Create enrollment map for quick lookup
     const enrollmentMap = useMemo(() => {
@@ -110,28 +103,48 @@ const CoursesPage: React.FC = () => {
     const filteredCourses = useMemo(() => {
         if (!Array.isArray(courses)) return [];
 
-        return courses.filter((course: any) => {
-            // Category filter
-            if (selectedCategories.length > 0) {
+        let filtered = courses;
+
+        // Search filter
+        const searchTerm = searchParams.get('search');
+        if (searchTerm) {
+            const lowerSearch = searchTerm.toLowerCase();
+            filtered = filtered.filter((course: any) => {
+                const title = course.title?.toLowerCase() || '';
+                const description = course.description?.toLowerCase() || '';
+                const instructorName = course.instructor?.full_name?.toLowerCase() || '';
+                return title.includes(lowerSearch) || description.includes(lowerSearch) || instructorName.includes(lowerSearch);
+            });
+        }
+
+        // Category filter
+        if (selectedCategories.length > 0) {
+            filtered = filtered.filter((course: any) => {
                 const courseCategory = course.category_id || course.course_categories?.id;
-                if (!selectedCategories.includes(courseCategory)) return false;
-            }
+                return selectedCategories.includes(courseCategory);
+            });
+        }
 
-            // Level filter - match string enum values
-            if (selectedLevels.length > 0) {
+        // Level filter
+        if (selectedLevels.length > 0) {
+            filtered = filtered.filter((course: any) => {
                 const courseLevel = course.level?.toUpperCase?.() || course.level;
-                // Also match ALL_LEVELS courses if any specific level is selected
-                if (!selectedLevels.includes(courseLevel) && courseLevel !== 'ALL_LEVELS') return false;
-            }
+                return selectedLevels.includes(courseLevel) || courseLevel === 'ALL_LEVELS';
+            });
+        }
 
-            // Price filter
-            const effectivePrice = course.discount_price ?? course.price ?? 0;
-            if (priceFilter === 'free' && effectivePrice > 0) return false;
-            if (priceFilter === 'paid' && effectivePrice == 0) return false;
+        // Price filter
+        if (priceFilter !== 'all') {
+            filtered = filtered.filter((course: any) => {
+                const effectivePrice = course.discount_price ?? course.price ?? 0;
+                if (priceFilter === 'free') return effectivePrice === 0;
+                if (priceFilter === 'paid') return effectivePrice > 0;
+                return true;
+            });
+        }
 
-            return true;
-        });
-    }, [courses, selectedCategories, selectedLevels, priceFilter]);
+        return filtered;
+    }, [courses, selectedCategories, selectedLevels, priceFilter, searchParams]);
 
     // Pagination
     const totalPages = Math.ceil(filteredCourses.length / COURSES_PER_PAGE);
@@ -461,28 +474,23 @@ const CoursesPage: React.FC = () => {
                         </div>
 
                         {loading ? (
-                            <div className="flex items-center justify-center py-20">
-                                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                                <span className="ml-3 text-slate-500">Đang tải khóa học...</span>
-                            </div>
+                            <LoadingSpinner message="Đang tải khóa học..." />
                         ) : error ? (
-                            <ErrorState error={error} onRetry={refetch} />
+                            <ErrorMessage
+                                message={error?.message || 'Không thể tải danh sách khóa học'}
+                                onRetry={refetch}
+                            />
                         ) : paginatedCourses.length === 0 ? (
                             <EmptyState
                                 title={hasActiveFilters ? "Không tìm thấy khóa học" : "Chưa có khóa học nào"}
-                                message={hasActiveFilters
+                                description={hasActiveFilters
                                     ? "Thử thay đổi bộ lọc để xem thêm khóa học."
                                     : "Hiện tại chưa có khóa học nào trong hệ thống. Vui lòng quay lại sau."
                                 }
-                                icon={<BookOpen className="w-12 h-12 text-slate-300" />}
-                                action={hasActiveFilters ? (
-                                    <button
-                                        onClick={clearFilters}
-                                        className="mt-4 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
-                                    >
-                                        Xóa bộ lọc
-                                    </button>
-                                ) : undefined}
+                                action={hasActiveFilters ? {
+                                    label: "Xóa bộ lọc",
+                                    onClick: clearFilters
+                                } : undefined}
                             />
                         ) : (
                             <>
@@ -490,11 +498,11 @@ const CoursesPage: React.FC = () => {
                                     {paginatedCourses.map((course: any) => {
                                         const enrollment = enrollmentMap.get(course.id);
                                         return (
-                                            <CourseCard
+                                            <CourseCardWithPreview
                                                 key={course.id}
                                                 course={course}
                                                 enrollment={enrollment || null}
-                                                currentUserId={currentUser?.id}
+                                                currentUserId={user?.id}
                                             />
                                         );
                                     })}

@@ -25,7 +25,6 @@ const StudentCourseReviews: React.FC = () => {
     const handleSubmitReview = () => {
         if (rating > 0) {
             // TODO: Submit review via API
-            console.log('Submit review:', { rating, comment });
             setRating(0);
             setComment('');
             refetch();

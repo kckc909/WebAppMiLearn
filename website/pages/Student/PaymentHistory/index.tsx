@@ -1,9 +1,15 @@
-﻿import React, { useState, useEffect } from 'react';
-import { Download, Search, CheckCircle2, XCircle, Clock, FileText, X, Printer, Mail } from 'lucide-react';
+﻿import React, { useState } from 'react';
+import { Search, CheckCircle2, XCircle, Clock, FileText, X, Printer, Mail } from 'lucide-react';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useUserInvoices } from '../../../hooks/useInvoices';
+import { Invoice } from '../../../api/invoices.api';
+import { LoadingSpinner } from '../../../components/common/LoadingSpinner';
+import { ErrorMessage } from '../../../components/common/ErrorMessage';
+import { EmptyState } from '../../../components/common/EmptyState';
 
 // Invoice Detail Modal Component
 interface InvoiceModalProps {
-    invoice: any;
+    invoice: Invoice;
     onClose: () => void;
 }
 
@@ -122,8 +128,8 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-200">
-                                    {invoice.items?.map((item: any, index: number) => (
-                                        <tr key={item.id || index} className="hover:bg-slate-50">
+                                    {invoice.items?.map((item, index) => (
+                                        <tr key={item.id} className="hover:bg-slate-50">
                                             <td className="px-6 py-4 text-sm text-slate-600">{index + 1}</td>
                                             <td className="px-6 py-4">
                                                 <p className="font-medium text-slate-900">{item.course_title}</p>
@@ -153,10 +159,10 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
                             <div className="flex items-center justify-between w-full md:w-1/2 lg:w-1/3">
                                 <span className="text-slate-600">Tạm tính:</span>
                                 <span className="font-medium text-slate-900">
-                                    {formatCurrency((invoice.subtotal || invoice.total_amount || 0))}
+                                    {formatCurrency(invoice.subtotal || invoice.total_amount || 0)}
                                 </span>
                             </div>
-                            {invoice.discount_amount && invoice.discount_amount > 0 && (
+                            {invoice.discount_amount > 0 && (
                                 <div className="flex items-center justify-between w-full md:w-1/2 lg:w-1/3">
                                     <span className="text-slate-600">Giảm giá:</span>
                                     <span className="font-medium text-green-600">
@@ -164,9 +170,9 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
                                     </span>
                                 </div>
                             )}
-                            {invoice.tax_amount && invoice.tax_amount > 0 && (
+                            {invoice.tax_amount > 0 && (
                                 <div className="flex items-center justify-between w-full md:w-1/2 lg:w-1/3">
-                                    <span className="text-slate-600">Thuế VAT ({invoice.tax_rate || 10}%):</span>
+                                    <span className="text-slate-600">Thuế VAT:</span>
                                     <span className="font-medium text-slate-900">
                                         {formatCurrency(invoice.tax_amount)}
                                     </span>
@@ -182,12 +188,12 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
                     </div>
 
                     {/* Notes */}
-                    {invoice.notes && (
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-8">
-                            <h3 className="text-sm font-semibold text-blue-900 mb-2">Ghi chú</h3>
-                            <p className="text-sm text-blue-700">{invoice.notes}</p>
-                        </div>
-                    )}
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-8">
+                        <h3 className="text-sm font-semibold text-blue-900 mb-2">Ghi chú</h3>
+                        <p className="text-sm text-blue-700">
+                            Cảm ơn bạn đã tin tưởng và sử dụng dịch vụ của chúng tôi!
+                        </p>
+                    </div>
 
                     {/* Footer */}
                     <div className="border-t border-slate-200 pt-6 text-center">
@@ -226,50 +232,12 @@ const InvoiceModal: React.FC<InvoiceModalProps> = ({ invoice, onClose }) => {
 };
 
 const StudentPaymentHistory: React.FC = () => {
+    const { user } = useAuth();
+    const { data: invoices = [], isLoading, error, refetch } = useUserInvoices(user?.id);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [dateRange, setDateRange] = useState<string>('all');
-    const [invoices, setInvoices] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
-
-    useEffect(() => {
-        fetchInvoices();
-    }, []);
-
-    const fetchInvoices = async () => {
-        try {
-            setLoading(true);
-            const accountData = sessionStorage.getItem('Account');
-            const account = accountData ? JSON.parse(accountData) : null;
-
-            if (!account) {
-                setError('Vui lòng đăng nhập');
-                return;
-            }
-
-            const API_BASE_URL = (import.meta as any).env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/checkout/invoices`, {
-                headers: {
-                    'x-user-id': account.id.toString()
-                }
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to fetch invoices');
-            }
-
-            const data = await response.json();
-            if (data.success) {
-                setInvoices(data.invoices || []);
-            }
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
@@ -311,10 +279,10 @@ const StudentPaymentHistory: React.FC = () => {
         );
     };
 
-    const filteredInvoices = invoices.filter((invoice: any) => {
+    const filteredInvoices = invoices.filter((invoice: Invoice) => {
         // Search by invoice number or course titles
         const invoiceNumber = invoice.invoice_number || '';
-        const coursesTitles = invoice.items?.map((item: any) => item.course_title || '').join(' ') || '';
+        const coursesTitles = invoice.items?.map((item) => item.course_title || '').join(' ') || '';
         const matchesSearch =
             invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
             coursesTitles.toLowerCase().includes(searchTerm.toLowerCase());
@@ -340,34 +308,19 @@ const StudentPaymentHistory: React.FC = () => {
     });
 
     const totalSpent = invoices
-        .filter((inv: any) => inv.status === 'paid')
-        .reduce((sum: number, inv: any) => sum + (inv.total_amount || 0), 0);
+        .filter((inv) => inv.status === 'paid')
+        .reduce((sum, inv) => sum + inv.total_amount, 0);
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-                    <p className="text-slate-600">Đang tải...</p>
-                </div>
-            </div>
-        );
+    if (isLoading) {
+        return <LoadingSpinner message="Đang tải lịch sử thanh toán..." />;
     }
 
     if (error) {
         return (
-            <div className="max-w-7xl mx-auto">
-                <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
-                    <XCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-                    <p className="text-red-700 font-medium">Lỗi: {error}</p>
-                    <button
-                        onClick={fetchInvoices}
-                        className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-                    >
-                        Thử lại
-                    </button>
-                </div>
-            </div>
+            <ErrorMessage
+                message={error.message || 'Không thể tải lịch sử thanh toán'}
+                onRetry={refetch}
+            />
         );
     }
 
@@ -509,7 +462,7 @@ const StudentPaymentHistory: React.FC = () => {
                             </thead>
                             <tbody className="divide-y divide-slate-200">
                                 {filteredInvoices.length > 0 ? (
-                                    filteredInvoices.map((invoice: any) => (
+                                    filteredInvoices.map((invoice) => (
                                         <tr key={invoice.id} className="hover:bg-slate-50 transition-colors">
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="flex items-center gap-2">

@@ -1,6 +1,29 @@
-﻿import React, { useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { Award, TrendingUp, TrendingDown, BookOpen, Users, BarChart3, Loader2 } from 'lucide-react';
-import { useAllCourses } from '../../../../hooks/useApi';
+import { coursesApi } from '../../../../api/courses.api';
+
+// Custom hook for all courses
+const useAllCourses = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchCourses = async () => {
+            try {
+                const response = await coursesApi.getAll();
+                setData(response.data || []);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch courses');
+                setLoading(false);
+            }
+        };
+        fetchCourses();
+    }, []);
+
+    return { data, loading, error };
+};
 import { Link } from 'react-router-dom';
 
 const AdminCourseGrades: React.FC = () => {

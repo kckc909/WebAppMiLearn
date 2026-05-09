@@ -54,14 +54,13 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [isAuthenticated, user]);
 
     const fetchCart = async () => {
-        if (!isAuthenticated || !user) return;
+        if (!isAuthenticated || !user || !user.id) return;
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/cart`, {
+            const response = await fetch(`${API_BASE_URL}/api/cart/user/${user.id}`, {
                 headers: {
-                    'Content-Type': 'application/json',
-                    'x-user-id': user.id.toString() // Temporary until auth is implemented
+                    'Content-Type': 'application/json'
                 }
             });
 
@@ -70,14 +69,14 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 setItems(data.items || []);
             }
         } catch (error) {
-            console.error('Failed to fetch cart:', error);
+            // Failed to fetch cart
         } finally {
             setLoading(false);
         }
     };
 
     const addItem = async (courseId: number): Promise<boolean> => {
-        if (!isAuthenticated || !user) {
+        if (!isAuthenticated || !user || !user.id) {
             alert('Vui lòng đăng nhập để thêm vào giỏ hàng');
             return false;
         }
@@ -89,29 +88,31 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/cart/items`, {
+            const response = await fetch(`${API_BASE_URL}/api/cart`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'x-user-id': user.id.toString()
+                    'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ course_id: courseId })
+                body: JSON.stringify({ 
+                    user_id: user.id,
+                    item_type: 'COURSE',
+                    item_id: courseId 
+                })
             });
 
             if (response.ok) {
-                const data = await response.json();
-                setItems(data.items || []);
+                const cart = await response.json();
+                // Backend trả về cart object với items array
+                setItems(cart.items || []);
                 return true;
             } else {
                 const error = await response.json();
-                console.error('Failed to add to cart:', error);
                 if (error.message) {
                     alert(error.message);
                 }
                 return false;
             }
         } catch (error) {
-            console.error('Failed to add to cart:', error);
             return false;
         } finally {
             setLoading(false);
@@ -119,39 +120,41 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
 
     const removeItem = async (courseId: number): Promise<void> => {
-        if (!isAuthenticated || !user) return;
+        if (!isAuthenticated || !user || !user.id) return;
+
+        // Tìm cart item có course_id này
+        const cartItem = items.find(item => item.course_id === courseId);
+        if (!cartItem) return;
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/cart/items/${courseId}`, {
+            const response = await fetch(`${API_BASE_URL}/api/cart/user/${user.id}/item/${cartItem.id}`, {
                 method: 'DELETE',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'x-user-id': user.id.toString()
+                    'Content-Type': 'application/json'
                 }
             });
 
             if (response.ok) {
-                const data = await response.json();
-                setItems(data.items || []);
+                const cart = await response.json();
+                setItems(cart.items || []);
             }
         } catch (error) {
-            console.error('Failed to remove from cart:', error);
+            // Failed to remove from cart
         } finally {
             setLoading(false);
         }
     };
 
     const clearCart = async (): Promise<void> => {
-        if (!isAuthenticated || !user) return;
+        if (!isAuthenticated || !user || !user.id) return;
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/cart`, {
+            const response = await fetch(`${API_BASE_URL}/api/cart/user/${user.id}/clear`, {
                 method: 'DELETE',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'x-user-id': user.id.toString()
+                    'Content-Type': 'application/json'
                 }
             });
 
@@ -159,7 +162,7 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 setItems([]);
             }
         } catch (error) {
-            console.error('Failed to clear cart:', error);
+            // Failed to clear cart
         } finally {
             setLoading(false);
         }

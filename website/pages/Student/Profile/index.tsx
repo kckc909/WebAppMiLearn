@@ -1,31 +1,123 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { Camera, Mail, Phone, MapPin, Calendar, Briefcase, Globe, Github, Linkedin, Twitter, Facebook, Award, BookOpen, Clock, Loader2, AlertCircle } from 'lucide-react';
-import { useMyProfile, ProfileUpdateData } from '../../../hooks/student/useMyProfile';
-import { useMyStats } from '../../../hooks/student/useMyStats';
+import { Camera, Mail, Phone, MapPin, Calendar, Briefcase, Globe, Github, Linkedin, Twitter, Facebook, Award, BookOpen, Clock, Loader2, AlertCircle, Trophy, Zap, Target } from 'lucide-react';
+import { accountsApi } from '../../../api/accounts.api';
+import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
+import { getStorageUrl } from '../../../utils/storageUrl';
+import { AchievementGrid } from '../../../components/gamification/AchievementGrid';
+import { AchievementModal } from '../../../components/gamification/AchievementModal';
+import { XPHistory } from '../../../components/gamification/XPHistory';
+import { XPProgressBar } from '../../../components/gamification/XPProgressBar';
+import { LevelBadge } from '../../../components/gamification/LevelBadge';
+import { LeaderboardRank } from '../../../components/gamification/LeaderboardRank';
+import { useUserXP, useAchievementStats, useUserRank } from '../../../hooks/useGamification';
+
+// Types
+interface ProfileUpdateData {
+  fullName?: string;
+  phone?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  country?: string;
+  city?: string;
+  bio?: string;
+  jobTitle?: string;
+  linkedin?: string;
+  github?: string;
+  twitter?: string;
+  facebook?: string;
+}
+
+// Custom hooks
+const useMyProfile = (userId: number | undefined) => {
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const updateProfile = async (data: ProfileUpdateData) => {
+    if (!userId) return;
+    try {
+      const response = await accountsApi.update(userId, data);
+      setProfile(prev => ({ ...prev, ...data }));
+      return response;
+    } catch (err: any) {
+      throw new Error(err.message || 'Failed to update profile');
+    }
+  };
+
+  useEffect(() => {
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
+
+    const fetchProfile = async () => {
+      try {
+        const response = await accountsApi.getById(userId);
+        setProfile(response.data);
+        setLoading(false);
+      } catch (err: any) {
+        setError(err.message || 'Failed to fetch profile');
+        setLoading(false);
+      }
+    };
+    fetchProfile();
+  }, [userId]);
+
+  return { profile, loading, error, updateProfile };
+};
+
+const useMyStats = (studentId: number | undefined) => {
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!studentId) {
+      setLoading(false);
+      return;
+    }
+    const fetchStats = async () => {
+      try {
+        // Mock stats for now
+        const mockStats = {
+          totalCourses: 0,
+          completedCourses: 0,
+          inProgressCourses: 0,
+          totalHours: 0,
+          certificates: 0
+        };
+        setStats(mockStats);
+        setLoading(false);
+      } catch (err: any) {
+        setError(err.message || 'Failed to fetch stats');
+        setLoading(false);
+      }
+    };
+    fetchStats();
+  }, [studentId]);
+
+  return { stats, loading, error };
+};
 
 const StudentProfile: React.FC = () => {
-    // Get current user from sessionStorage
-    const getCurrentUser = () => {
-        const accountData = sessionStorage.getItem('Account');
-        if (accountData) {
-            try {
-                return JSON.parse(accountData);
-            } catch {
-                return null;
-            }
-        }
-        return null;
-    };
-
-    const currentUser = getCurrentUser();
-    const userId = currentUser?.id || 0;
+    const { user } = useAuth();
+    const userId = user?.id;
 
     // Fetch profile and stats using hooks
-    const { profile, isLoading: profileLoading, error: profileError, updateProfile, isUpdating } = useMyProfile(userId);
-    const { data: stats, isLoading: statsLoading } = useMyStats(userId);
+    const { profile, loading: profileLoading, error: profileError, updateProfile } = useMyProfile(userId);
+    const { stats, loading: statsLoading } = useMyStats(userId);
+    
+    // Fetch gamification data
+    const { xpData, loading: xpLoading } = useUserXP();
+    const { stats: achievementStats, loading: achievementStatsLoading } = useAchievementStats();
+    const { rank: userRank, loading: rankLoading } = useUserRank();
 
     const [isEditing, setIsEditing] = useState(false);
+    const [activeTab, setActiveTab] = useState<'info' | 'achievements' | 'xp-history'>('info');
+    const [selectedAchievement, setSelectedAchievement] = useState<any>(null);
+    const [isAchievementModalOpen, setIsAchievementModalOpen] = useState(false);
+    
     const [formData, setFormData] = useState<ProfileUpdateData>({
         fullName: '',
         phone: '',
@@ -45,18 +137,18 @@ const StudentProfile: React.FC = () => {
     useEffect(() => {
         if (profile) {
             setFormData({
-                fullName: profile.fullName,
-                phone: profile.phone,
-                dateOfBirth: profile.dateOfBirth,
-                gender: profile.gender,
-                country: profile.country,
-                city: profile.city,
-                bio: profile.bio,
-                jobTitle: profile.jobTitle,
-                linkedin: profile.linkedin,
-                github: profile.github,
-                twitter: profile.twitter,
-                facebook: profile.facebook,
+                fullName: profile.full_name || profile.fullName || '',
+                phone: profile.phone || '',
+                dateOfBirth: profile.date_of_birth || profile.dateOfBirth || '',
+                gender: profile.gender || 'other',
+                country: profile.country || '',
+                city: profile.city || '',
+                bio: profile.bio || '',
+                jobTitle: profile.jobTitle || '',
+                linkedin: profile.linkedin || '',
+                github: profile.github || '',
+                twitter: profile.twitter || '',
+                facebook: profile.facebook || '',
             });
         }
     }, [profile]);
@@ -75,7 +167,6 @@ const StudentProfile: React.FC = () => {
             setIsEditing(false);
         } catch (error: any) {
             toast.error('Có lỗi xảy ra khi cập nhật hồ sơ!');
-            console.error('Update profile error:', error);
         }
     };
 
@@ -83,30 +174,43 @@ const StudentProfile: React.FC = () => {
         // Reset form to original profile data
         if (profile) {
             setFormData({
-                fullName: profile.fullName,
-                phone: profile.phone,
-                dateOfBirth: profile.dateOfBirth,
-                gender: profile.gender,
-                country: profile.country,
-                city: profile.city,
-                bio: profile.bio,
-                jobTitle: profile.jobTitle,
-                linkedin: profile.linkedin,
-                github: profile.github,
-                twitter: profile.twitter,
-                facebook: profile.facebook,
+                fullName: profile.full_name || profile.fullName || '',
+                phone: profile.phone || '',
+                dateOfBirth: profile.date_of_birth || profile.dateOfBirth || '',
+                gender: profile.gender || 'other',
+                country: profile.country || '',
+                city: profile.city || '',
+                bio: profile.bio || '',
+                jobTitle: profile.jobTitle || '',
+                linkedin: profile.linkedin || '',
+                github: profile.github || '',
+                twitter: profile.twitter || '',
+                facebook: profile.facebook || '',
             });
         }
         setIsEditing(false);
     };
 
     // Loading state
-    if (profileLoading || statsLoading) {
+    if (profileLoading || statsLoading || xpLoading) {
         return (
             <div className="max-w-6xl mx-auto py-20">
                 <div className="flex flex-col items-center justify-center">
                     <Loader2 className="w-12 h-12 animate-spin text-primary mb-4" />
                     <p className="text-slate-600">Đang tải hồ sơ...</p>
+                </div>
+            </div>
+        );
+    }
+
+    // Not logged in
+    if (!user || !userId) {
+        return (
+            <div className="max-w-6xl mx-auto py-20">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6 text-center">
+                    <AlertCircle className="w-12 h-12 text-yellow-500 mx-auto mb-4" />
+                    <p className="text-yellow-700 font-semibold mb-2">Vui lòng đăng nhập</p>
+                    <p className="text-yellow-600 text-sm">Bạn cần đăng nhập để xem hồ sơ</p>
                 </div>
             </div>
         );
@@ -137,14 +241,14 @@ const StudentProfile: React.FC = () => {
                     <h1 className="text-3xl font-bold text-secondary">Hồ sơ cá nhân</h1>
                     <p className="text-slate-600 mt-1">Quản lý thông tin cá nhân và cài đặt tài khoản</p>
                 </div>
-                {!isEditing ? (
+                {!isEditing && activeTab === 'info' ? (
                     <button
                         onClick={() => setIsEditing(true)}
                         className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
                     >
                         Chỉnh sửa
                     </button>
-                ) : (
+                ) : activeTab === 'info' ? (
                     <div className="flex gap-3">
                         <button
                             onClick={handleCancel}
@@ -159,7 +263,51 @@ const StudentProfile: React.FC = () => {
                             Lưu thay đổi
                         </button>
                     </div>
-                )}
+                ) : null}
+            </div>
+
+            {/* Tabs */}
+            <div className="border-b border-slate-200">
+                <div className="flex gap-6">
+                    <button
+                        onClick={() => setActiveTab('info')}
+                        className={`
+                            pb-3 px-1 border-b-2 font-medium transition-colors
+                            ${activeTab === 'info'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                            }
+                        `}
+                    >
+                        Thông tin cá nhân
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('achievements')}
+                        className={`
+                            pb-3 px-1 border-b-2 font-medium transition-colors flex items-center gap-2
+                            ${activeTab === 'achievements'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                            }
+                        `}
+                    >
+                        <Trophy className="w-4 h-4" />
+                        Thành tựu
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('xp-history')}
+                        className={`
+                            pb-3 px-1 border-b-2 font-medium transition-colors flex items-center gap-2
+                            ${activeTab === 'xp-history'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                            }
+                        `}
+                    >
+                        <Award className="w-4 h-4" />
+                        Lịch sử XP
+                    </button>
+                </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -170,17 +318,24 @@ const StudentProfile: React.FC = () => {
                         <div className="flex flex-col items-center">
                             <div className="relative group">
                                 <img
-                                    src={profile.avatarUrl}
+                                    src={getStorageUrl(profile.avatar_url || profile.avatarUrl) || '/user.jpg'}
                                     alt="Profile"
-                                    className="w-32 h-32 rounded-full border-4 border-slate-100"
+                                    className="w-32 h-32 rounded-full border-4 border-slate-100 object-cover"
+                                    onError={(e) => {
+                                        (e.target as HTMLImageElement).src = '/user.jpg';
+                                    }}
                                 />
                                 {isEditing && (
                                     <button className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
                                         <Camera className="w-8 h-8 text-white" />
                                     </button>
                                 )}
+                                {/* Level Badge */}
+                                <div className="absolute -bottom-2 -right-2">
+                                    <LevelBadge size="lg" useRealData={true} />
+                                </div>
                             </div>
-                            <h2 className="mt-4 text-xl font-bold text-secondary">{profile.fullName}</h2>
+                            <h2 className="mt-4 text-xl font-bold text-secondary">{profile.full_name || profile.fullName}</h2>
                             <p className="text-slate-600">{profile.jobTitle || 'Chưa cập nhật'}</p>
                             <div className="mt-2 flex items-center text-sm text-slate-500">
                                 <Calendar className="w-4 h-4 mr-1" />
@@ -188,6 +343,80 @@ const StudentProfile: React.FC = () => {
                             </div>
                         </div>
                     </div>
+
+                    {/* XP Progress Card */}
+                    <div className="bg-gradient-to-br from-primary to-blue-600 rounded-xl shadow-lg p-6 text-white">
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-bold">Tiến độ XP</h3>
+                            <Zap className="w-6 h-6 text-yellow-300 fill-current" />
+                        </div>
+                        <XPProgressBar useRealData={true} showLabel={true} />
+                        {xpData && (
+                            <div className="mt-4 pt-4 border-t border-white/20">
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-blue-100">Tổng XP</span>
+                                    <span className="font-bold">{xpData.totalXP?.toLocaleString() || 0}</span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Leaderboard Rank Card */}
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                        <h3 className="text-lg font-bold text-secondary mb-4 flex items-center gap-2">
+                            <Trophy className="w-5 h-5 text-amber-500" />
+                            Xếp hạng
+                        </h3>
+                        <div className="flex flex-col items-center">
+                            <LeaderboardRank useRealData={true} size="lg" showLabel={true} />
+                            {userRank && (
+                                <div className="mt-4 text-center">
+                                    <p className="text-sm text-slate-600">
+                                        Bạn đang xếp hạng {userRank.rank} trong tổng số {userRank.totalUsers} học viên
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Achievement Stats Card */}
+                    {achievementStats && (
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                            <h3 className="text-lg font-bold text-secondary mb-4 flex items-center gap-2">
+                                <Award className="w-5 h-5 text-purple-500" />
+                                Thành tựu
+                            </h3>
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-sm text-slate-600">Đã mở khóa</span>
+                                    <span className="text-lg font-bold text-emerald-600">
+                                        {achievementStats.unlockedCount || 0}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-sm text-slate-600">Tổng số</span>
+                                    <span className="text-lg font-bold text-slate-900">
+                                        {achievementStats.totalCount || 0}
+                                    </span>
+                                </div>
+                                <div className="w-full bg-slate-200 rounded-full h-2 mt-2">
+                                    <div
+                                        className="bg-gradient-to-r from-purple-500 to-pink-500 h-2 rounded-full transition-all"
+                                        style={{ 
+                                            width: `${achievementStats.totalCount > 0 
+                                                ? (achievementStats.unlockedCount / achievementStats.totalCount) * 100 
+                                                : 0}%` 
+                                        }}
+                                    />
+                                </div>
+                                <p className="text-xs text-slate-500 text-center mt-2">
+                                    {achievementStats.totalCount > 0 
+                                        ? Math.round((achievementStats.unlockedCount / achievementStats.totalCount) * 100)
+                                        : 0}% hoàn thành
+                                </p>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Learning Stats */}
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -241,10 +470,12 @@ const StudentProfile: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Right Column - Profile Information */}
+                {/* Right Column - Tab Content */}
                 <div className="lg:col-span-2 space-y-6">
-                    {/* Personal Information */}
-                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    {activeTab === 'info' && (
+                        <>
+                            {/* Personal Information */}
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                         <h3 className="text-lg font-bold text-secondary mb-6">Thông tin cá nhân</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
@@ -507,8 +738,41 @@ const StudentProfile: React.FC = () => {
                             </div>
                         </div>
                     </div>
+                        </>
+                    )}
+
+                    {activeTab === 'achievements' && (
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                            <AchievementGrid
+                                useRealData={true}
+                                onAchievementClick={(achievement) => {
+                                    setSelectedAchievement(achievement);
+                                    setIsAchievementModalOpen(true);
+                                }}
+                            />
+                        </div>
+                    )}
+
+                    {activeTab === 'xp-history' && (
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                            <XPHistory useRealData={true} />
+                        </div>
+                    )}
                 </div>
             </div>
+
+            {/* Achievement Modal */}
+            <AchievementModal
+                achievement={selectedAchievement}
+                isOpen={isAchievementModalOpen}
+                onClose={() => {
+                    setIsAchievementModalOpen(false);
+                    setSelectedAchievement(null);
+                }}
+                onShare={(achievement) => {
+                    toast.success('Chia sẻ thành tựu thành công!');
+                }}
+            />
         </div>
     );
 };

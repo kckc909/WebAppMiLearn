@@ -1,11 +1,10 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import {
-    ChevronDown, FileText, LayoutDashboard, Settings, Users, X, Menu, ChevronLeft, ChevronRight
+    ChevronDown, LayoutDashboard, Settings, Users, X, Menu, ChevronLeft, ChevronRight
 } from "lucide-react";
 
 import { NavLink, useLocation } from 'react-router-dom';
 import { superadmin_routes } from '../page_routes';
-import ApiModeSwitch from '../../components/ApiModeSwitch';
 
 interface SidebarProps {
     isOpen?: boolean;
@@ -15,8 +14,7 @@ interface SidebarProps {
 const menuItems = [
     { name: 'Tổng quan', icon: <LayoutDashboard />, path: '/' + superadmin_routes.base + superadmin_routes.dashboard },
     { name: 'Quản lý người dùng', icon: <Users />, path: '/' + superadmin_routes.base + superadmin_routes.users_management },
-    { name: 'Nhật ký hoạt động', icon: <FileText />, path: '/' + superadmin_routes.base + superadmin_routes.audit_logs },
-    { name: 'Cài đặt', icon: <Settings />, path: '/' + superadmin_routes.base + superadmin_routes.system_settings },
+    { name: 'Cài đặt', icon: <Settings />, path: '/' + superadmin_routes.base + superadmin_routes.settings },
 ]
 
 const SuperAdminSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen }) => {
@@ -25,7 +23,7 @@ const SuperAdminSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen }) => {
     const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
     const navRef = useRef<HTMLElement | null>(null);
-    const location = useLocation(); // <- lấy route hiện tại
+    const location = useLocation();
 
     // restore collapsed state
     useEffect(() => {
@@ -168,17 +166,6 @@ const SuperAdminSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen }) => {
                         )
                     ))}
                 </nav>
-
-                {/* Footer with API Mode Switch */}
-                <div className="p-3 border-t border-gray-200">
-                    {!isCollapsed ? (
-                        <ApiModeSwitch />
-                    ) : (
-                        <div className="flex justify-center">
-                            <ApiModeSwitch compact showLabel={false} />
-                        </div>
-                    )}
-                </div>
             </aside>
         </>
     );

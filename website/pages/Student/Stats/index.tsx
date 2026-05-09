@@ -1,18 +1,152 @@
-﻿import React, { useMemo } from 'react';
+﻿import React, { useMemo, useState, useEffect } from 'react';
 import { TrendingUp, Clock, Award, Target, BookOpen, Zap, Trophy, PlayCircle, ChevronRight, Loader2 } from 'lucide-react';
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import { student_routes } from '../../page_routes';
-import { ErrorState } from '../../../components/DataStates';
-import { 
-    useStatsOverview, 
-    useStatsStreak,
-    useStatsActivity,
-    useStatsCategoryDistribution,
-    useStatsWeeklyActivity,
-    useStatsCourseProgress
-} from '../../../hooks/useStatsApi';
+import { ErrorState } from '../../../components/data_screen/DataStates';
+
+// Custom hooks for stats
+const useStatsOverview = () => {
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchStats = async () => {
+            try {
+                // Mock data for now
+                const mockData = {
+                    totalCourses: 0,
+                    completedCourses: 0,
+                    inProgressCourses: 0,
+                    totalHours: 0,
+                    certificates: 0,
+                    streak: 0
+                };
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch stats');
+                setLoading(false);
+            }
+        };
+        fetchStats();
+    }, []);
+
+    return { data, loading, error };
+};
+
+const useStatsStreak = () => {
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchStreak = async () => {
+            try {
+                const mockData = { currentStreak: 0, longestStreak: 0 };
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch streak');
+                setLoading(false);
+            }
+        };
+        fetchStreak();
+    }, []);
+
+    return { data, loading, error };
+};
+
+const useStatsActivity = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchActivity = async () => {
+            try {
+                const mockData = [];
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch activity');
+                setLoading(false);
+            }
+        };
+        fetchActivity();
+    }, []);
+
+    return { data, loading, error };
+};
+
+const useStatsCategoryDistribution = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchDistribution = async () => {
+            try {
+                const mockData = [];
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch distribution');
+                setLoading(false);
+            }
+        };
+        fetchDistribution();
+    }, []);
+
+    return { data, loading, error };
+};
+
+const useStatsWeeklyActivity = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchWeeklyActivity = async () => {
+            try {
+                const mockData = [];
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch weekly activity');
+                setLoading(false);
+            }
+        };
+        fetchWeeklyActivity();
+    }, []);
+
+    return { data, loading, error };
+};
+
+const useStatsCourseProgress = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchCourseProgress = async () => {
+            try {
+                const mockData = [];
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch course progress');
+                setLoading(false);
+            }
+        };
+        fetchCourseProgress();
+    }, []);
+
+    return { data, loading, error };
+};
+
 import { RealDataBadge } from './RealDataBadge';
 
 const StudentStats: React.FC = () => {

@@ -1,12 +1,12 @@
-﻿import React, { useEffect, useState } from 'react';
-import { Account } from '../../../API/interfaces/IAccountsApi';
+import React, { useEffect, useState } from 'react';
+import { Account } from '../../../types/types';
 import { Edit2, Trash2, Download, Plus } from 'lucide-react';
 import AccountModal from './AccountModal';
-import DataTable from '../../../components/DataTable'
-import { useAccounts } from '../../../hooks/useAccounts'
+import DataTable from '../../../components/data_screen/DataTable'
+import { ConfirmationModal } from '../../../components/modals/ConfirmationModal';
+import toast from 'react-hot-toast';
+import { useAccounts } from '@/hooks/useAccounts';
 
-// Helper for Role Mapping
-// Database trả về enum string: SUPER_ADMIN, ADMIN, INSTRUCTOR, STUDENT
 export const getRoleName = (role?: string | number | null) => {
     if (typeof role === 'string') {
         switch (role.toUpperCase()) {
@@ -26,7 +26,6 @@ export const getRoleName = (role?: string | number | null) => {
     }
 };
 
-// Helper for Status Mapping
 export const getStatusLabel = (status?: number | null) => {
     switch (status) {
         case 1: return 'Hoạt động';
@@ -58,10 +57,17 @@ const UserManagement: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState<Account | null>(null);
 
-    // 👉 Fetch users when component mounts
-    useEffect(() => {
-        fetchAccounts();
-    }, []);
+    const [confirmModal, setConfirmModal] = useState<{
+        isOpen: boolean;
+        title: string;
+        message: string;
+        onConfirm: () => void;
+    }>({
+        isOpen: false,
+        title: '',
+        message: '',
+        onConfirm: () => { }
+    });
 
     // Filter Logic
     const filteredAccounts = accounts.filter((user) =>
@@ -103,14 +109,24 @@ const UserManagement: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
-        if (!window.confirm("Bạn có chắc muốn xóa người dùng này?")) return;
-
-        await deleteAccount(id);
-        await fetchAccounts(); // refresh UI
-        setSelectedAccounts(prev => {
-            const newSet = new Set(prev);
-            newSet.delete(id);
-            return newSet;
+        setConfirmModal({
+            isOpen: true,
+            title: 'Xóa người dùng',
+            message: 'Bạn có chắc muốn xóa người dùng này? Thao tác này không thể hoàn tác.',
+            onConfirm: async () => {
+                try {
+                    await deleteAccount(id);
+                    toast.success("Xóa người dùng thành công!");
+                    await fetchAccounts(); // refresh UI
+                    setSelectedAccounts(prev => {
+                        const newSet = new Set(prev);
+                        newSet.delete(id);
+                        return newSet;
+                    });
+                } catch (err: any) {
+                    toast.error(err.message || "Xóa người dùng thất bại!");
+                }
+            }
         });
     };
 
@@ -118,9 +134,11 @@ const UserManagement: React.FC = () => {
         if (editingUser) {
             // UPDATE mode
             await updateAccount(editingUser.id!, data);
+            toast.success("Cập nhật tài khoản thành công!");
         } else {
             // CREATE mode
             await createAccount(data);
+            toast.success("Thêm người dùng thành công!");
         }
 
         await fetchAccounts();
@@ -170,7 +188,6 @@ const UserManagement: React.FC = () => {
                         { key: 'username', label: 'Tên đăng nhập' },
                         { key: 'role', label: 'Vai trò', render: row => getRoleName(row.role) },
                         { key: 'status', label: 'Trạng thái', render: row => getStatusLabel(row.status) },
-                        // { key: 'created_at', label: 'Created At' },
                     ]}
                     data={paginatedAccounts}
                     rowKey="id"
@@ -194,6 +211,15 @@ const UserManagement: React.FC = () => {
                 onSubmit={handleModalSubmit}
                 initialData={editingUser ?? undefined}
                 title={editingUser ? 'Sửa tài khoản' : 'Thêm tài khoản mới'}
+            />
+
+            <ConfirmationModal
+                isOpen={confirmModal.isOpen}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                onConfirm={confirmModal.onConfirm}
+                onCancel={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+                variant="danger"
             />
         </div>
     );

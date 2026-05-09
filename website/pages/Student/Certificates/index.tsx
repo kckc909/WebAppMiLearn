@@ -1,25 +1,12 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState } from 'react';
 import { Award, Download, Share2, Search, Filter, ExternalLink, CheckCircle, Eye } from 'lucide-react';
-import CertificateDialog from '../../../components/CertificateDialog';
-import { useMyCertificates } from '../../../hooks/useApi';
+import CertificateDialog from '../../../components/modals/CertificateDialog';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useStudentCertificates } from '../../../hooks';
+import { LoadingSpinner, ErrorMessage, EmptyState } from '../../../components/common';
+import { Certificate } from '../../../types/types';
 
-// Certificate type
-type Certificate = {
-    id: number;
-    courseId?: number;
-    courseTitle: string;
-    instructor: string;
-    instructorName?: string;
-    category: string;
-    completedAt?: string;
-    issuedDate?: string;
-    certificateCode: string;
-    certificateUrl: string;
-    verificationUrl: string;
-    user_id: number;
-    studentName?: string;
-    studentId?: number;
-};
+
 
 const StudentCertificates: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
@@ -28,36 +15,22 @@ const StudentCertificates: React.FC = () => {
     const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
     const [showPreview, setShowPreview] = useState(false);
 
-    // Get current user ID from localStorage
-    const getCurrentUserId = (): number => {
-        const accountData = sessionStorage.getItem('Account');
-        if (accountData) {
-            try {
-                const account = JSON.parse(accountData);
-                return account.id || 0;
-            } catch {
-                return 0;
-            }
-        }
-        return 0;
-    };
+    // Get current user from AuthContext
+    const { user } = useAuth();
 
-    const currentUserId = getCurrentUserId();
+    // Get certificates using hook
+    const {
+        data: certificatesData = [],
+        isLoading: loading,
+        error,
+        refetch
+    } = useStudentCertificates(user?.id);
 
-    // Get certificates from API hook
-    const { data: certificatesData, loading, error, refetch } = useMyCertificates(currentUserId);
-
-    useEffect(() => {
-        if (currentUserId) {
-            refetch();
-        }
-    }, [currentUserId]);
-
-    const certificates = certificatesData || [];
+    const certificates = Array.isArray(certificatesData) ? certificatesData : [];
 
     // Debug log
     console.log('Certificates Page - Data:', {
-        currentUserId,
+        userId: user?.id,
         certificatesData,
         certificates,
         loading,
@@ -65,10 +38,10 @@ const StudentCertificates: React.FC = () => {
     });
 
 
-    const categories = ['all', ...Array.from(new Set(certificates.map((c) => c.category)))];
+    const categories = ['all', ...Array.from(new Set(certificates.map((c: any) => c.category).filter(Boolean)))];
 
-    const filteredCertificates = certificates.filter((cert) => {
-        const matchesSearch = cert.courseTitle.toLowerCase().includes(searchTerm.toLowerCase());
+    const filteredCertificates = certificates.filter((cert: any) => {
+        const matchesSearch = cert.courseTitle?.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesCategory = categoryFilter === 'all' || cert.category === categoryFilter;
         return matchesSearch && matchesCategory;
     });
@@ -82,9 +55,39 @@ const StudentCertificates: React.FC = () => {
         });
     };
 
-    const handleDownload = (cert: Certificate) => {
+    const handleDownload = async (cert: Certificate) => {
         console.log('Downloading certificate:', cert.certificateCode);
-        // TODO: Implement download
+
+        if (!cert.certificateUrl) {
+            alert('Không tìm thấy URL chứng chỉ');
+            return;
+        }
+
+        try {
+            // Fetch the file as blob
+            const response = await fetch(cert.certificateUrl);
+            if (!response.ok) throw new Error('Failed to download certificate');
+
+            const blob = await response.blob();
+
+            // Create download link
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `certificate-${cert.certificateCode}.pdf`;
+
+            // Trigger download
+            document.body.appendChild(link);
+            link.click();
+
+            // Cleanup
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Download error:', error);
+            // Fallback: open in new tab
+            window.open(cert.certificateUrl, '_blank');
+        }
     };
 
     const handleShare = (cert: Certificate) => {
@@ -93,7 +96,7 @@ const StudentCertificates: React.FC = () => {
                 title: `Chứng chỉ: ${cert.courseTitle}`,
                 text: `Tôi đã hoàn thành khóa học ${cert.courseTitle}!`,
                 url: cert.verificationUrl,
-            });
+            }).catch((error) => console.log('Error sharing:', error));
         } else {
             // Fallback: copy to clipboard
             navigator.clipboard.writeText(cert.verificationUrl);
@@ -228,10 +231,7 @@ const StudentCertificates: React.FC = () => {
     if (loading) {
         return (
             <div className="max-w-7xl mx-auto py-20">
-                <div className="flex flex-col items-center justify-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mb-4"></div>
-                    <p className="text-slate-600">Đang tải chứng chỉ...</p>
-                </div>
+                <LoadingSpinner size="lg" fullScreen={false} />
             </div>
         );
     }
@@ -240,16 +240,10 @@ const StudentCertificates: React.FC = () => {
     if (error) {
         return (
             <div className="max-w-7xl mx-auto py-20">
-                <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
-                    <p className="text-red-600 font-semibold mb-2">Lỗi khi tải chứng chỉ</p>
-                    <p className="text-red-500 text-sm mb-4">{error}</p>
-                    <button
-                        onClick={() => refetch()}
-                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-                    >
-                        Thử lại
-                    </button>
-                </div>
+                <ErrorMessage
+                    message="Lỗi khi tải chứng chỉ"
+                    onRetry={refetch}
+                />
             </div>
         );
     }
@@ -351,7 +345,7 @@ const StudentCertificates: React.FC = () => {
                             onChange={(e) => setCategoryFilter(e.target.value)}
                             className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary"
                         >
-                            {categories.map((cat) => (
+                            {categories.map((cat: string) => (
                                 <option key={cat} value={cat}>
                                     {cat === 'all' ? 'Tất cả danh mục' : cat}
                                 </option>
@@ -365,27 +359,25 @@ const StudentCertificates: React.FC = () => {
             {filteredCertificates.length > 0 ? (
                 viewMode === 'grid' ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {filteredCertificates.map((cert) => (
+                        {filteredCertificates.map((cert: any) => (
                             <CertificateCard key={cert.id} certificate={cert} />
                         ))}
                     </div>
                 ) : (
                     <div className="space-y-4">
-                        {filteredCertificates.map((cert) => (
+                        {filteredCertificates.map((cert: any) => (
                             <CertificateListItem key={cert.id} certificate={cert} />
                         ))}
                     </div>
                 )
             ) : (
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-12">
-                    <div className="flex flex-col items-center text-center">
-                        <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mb-4">
-                            <Award className="w-10 h-10 text-slate-400" />
-                        </div>
-                        <h3 className="text-lg font-semibold text-slate-900 mb-2">Không tìm thấy chứng chỉ</h3>
-                        <p className="text-slate-600 mb-6">Thử thay đổi bộ lọc hoặc hoàn thành khóa học để nhận chứng chỉ</p>
-                    </div>
-                </div>
+                <EmptyState
+                    icon={Award}
+                    title="Không tìm thấy chứng chỉ"
+                    description={searchTerm || categoryFilter !== 'all'
+                        ? "Thử thay đổi bộ lọc để xem chứng chỉ khác"
+                        : "Hoàn thành khóa học để nhận chứng chỉ"}
+                />
             )}
 
             {/* Certificate Preview Dialog */}

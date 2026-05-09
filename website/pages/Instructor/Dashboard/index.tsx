@@ -1,11 +1,41 @@
-﻿import React, { useEffect } from 'react';
-import { BookOpen, Users, DollarSign, Calendar, Award, BarChart3, ArrowRight, Clock } from 'lucide-react';
-import StatCard from '../../../components/StatCard';
+import React, { useState, useEffect } from 'react';
+import { BookOpen, Users, Clock, Star, TrendingUp, Award, PlayCircle, DollarSign, ArrowRight, BarChart3 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { getStorageUrl } from '@/utils/storageUrl';
 import { instructor_routes } from '../../page_routes';
-import { useInstructorCourses } from '../../../hooks/useApi';
-import { useClasses } from '../../../hooks/useClasses';
 import { useAuth } from '../../../contexts/AuthContext';
+import StatCard from '../../../components/data_screen/StatCard';
+
+// Custom hook for instructor courses
+const useInstructorCourses = (instructorId?: number) => {
+    const [courses, setCourses] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchCourses = async () => {
+        try {
+            setLoading(true);
+            // For now, return empty array - will be replaced with real API call
+            const mockCourses = [];
+            setCourses(mockCourses);
+            setError(null);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch courses');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (instructorId) {
+            fetchCourses();
+        } else {
+            setLoading(false);
+        }
+    }, [instructorId]);
+
+    return { data: courses, loading, error, refetch: fetchCourses };
+};
 
 // Helper function to format time ago
 const formatTimeAgo = (dateString: string): string => {
@@ -30,17 +60,14 @@ const InstructorDashboard: React.FC = () => {
 
     // Using useInstructorCourses to get ALL courses for this instructor (not just PUBLISHED)
     const { data: courses, loading: loadingCourses, refetch: refetchCourses } = useInstructorCourses(user?.id);
-    const { data: classes, loading: loadingClasses, refetch: refetchClasses } = useClasses();
 
     useEffect(() => {
         if (user?.id) {
             refetchCourses();
         }
-        refetchClasses();
     }, [user?.id]);
 
     const courseList = courses || [];
-    const classList = classes || [];
 
     // Calculate stats from real data
     const stats = {
@@ -50,7 +77,6 @@ const InstructorDashboard: React.FC = () => {
         averageRating: courseList.length > 0
             ? (courseList.reduce((sum: number, c: any) => sum + (c.rating || 0), 0) / courseList.length).toFixed(1)
             : 0,
-        activeClasses: classList.filter((c: any) => c.status === 'active').length,
         upcomingSessions: 3, // Static for now
     };
 
@@ -68,32 +94,11 @@ const InstructorDashboard: React.FC = () => {
             students: course.students_count || course.total_students || 0,
             status: (course.status || 'DRAFT').toUpperCase(), // Normalize to uppercase
             updatedAt: course.updated_at || course.created_at,
-            thumbnail: course.thumbnail_url || course.thumbnail,
+            thumbnail: getStorageUrl(course.thumbnail_url || course.thumbnail),
             lessonsCount: course.lessons_count || course.total_lessons || 0
         }));
 
-    // Helper function to format schedule - handle both string and object {days, time}
-    const formatSchedule = (schedule: any): string => {
-        if (!schedule) return 'TBD';
-        if (typeof schedule === 'string') return schedule;
-        if (typeof schedule === 'object') {
-            const days = schedule.days || '';
-            const time = schedule.time || '';
-            if (days && time) return `${days} - ${time}`;
-            return days || time || 'TBD';
-        }
-        return 'TBD';
-    };
-
-    // Get upcoming sessions from classes
-    const upcomingSessions = classList.slice(0, 3).map((cls: any) => ({
-        id: cls.id,
-        title: cls.name,
-        time: formatSchedule(cls.schedule),
-        students: cls.students_count || 0
-    }));
-
-    const loading = loadingCourses || loadingClasses;
+    const loading = loadingCourses;
 
     if (loading) {
         return <div className="flex items-center justify-center h-64">Đang tải...</div>;
@@ -142,7 +147,7 @@ const InstructorDashboard: React.FC = () => {
             {/* Quick Actions */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">Thao tác nhanh</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Link
                         to={`/${instructor_routes.base}${instructor_routes.courses_create}`}
                         className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-green-50 hover:border-green-300 transition-colors"
@@ -153,32 +158,6 @@ const InstructorDashboard: React.FC = () => {
                         <div>
                             <h3 className="font-medium text-gray-900">Tạo khóa học</h3>
                             <p className="text-sm text-gray-600">Bắt đầu khóa học mới</p>
-                        </div>
-                    </Link>
-
-                    <Link
-                        to={`/${instructor_routes.base}${instructor_routes.class_list}`}
-                        className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-blue-50 hover:border-blue-300 transition-colors"
-                    >
-                        <div className="p-2 bg-blue-100 rounded-lg">
-                            <Users className="w-5 h-5 text-blue-600" />
-                        </div>
-                        <div>
-                            <h3 className="font-medium text-gray-900">Quản lý lớp</h3>
-                            <p className="text-sm text-gray-600">Xem tất cả lớp học</p>
-                        </div>
-                    </Link>
-
-                    <Link
-                        to={`/${instructor_routes.base}${instructor_routes.schedule}`}
-                        className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-purple-50 hover:border-purple-300 transition-colors"
-                    >
-                        <div className="p-2 bg-purple-100 rounded-lg">
-                            <Calendar className="w-5 h-5 text-purple-600" />
-                        </div>
-                        <div>
-                            <h3 className="font-medium text-gray-900">Xem lịch</h3>
-                            <p className="text-sm text-gray-600">Kiểm tra lịch học</p>
                         </div>
                     </Link>
 
@@ -198,9 +177,9 @@ const InstructorDashboard: React.FC = () => {
             </div>
 
             {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <div className="grid grid-cols-1 gap-6 mb-6">
                 {/* Recent Courses */}
-                <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
                     <div className="flex items-center justify-between mb-4">
                         <h2 className="text-xl font-semibold text-gray-900">Khóa học gần đây</h2>
                         <Link
@@ -276,38 +255,7 @@ const InstructorDashboard: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Upcoming Sessions */}
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-xl font-semibold text-gray-900">Buổi học sắp tới</h2>
-                        <Link
-                            to={`/${instructor_routes.base}${instructor_routes.schedule}`}
-                            className="text-sm text-green-600 hover:text-green-700 font-medium"
-                        >
-                            Xem tất cả →
-                        </Link>
-                    </div>
-                    <div className="space-y-4">
-                        {upcomingSessions.length > 0 ? upcomingSessions.map((session: any) => (
-                            <div
-                                key={session.id}
-                                className="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                            >
-                                <h3 className="font-medium text-gray-900 mb-2">{session.title}</h3>
-                                <div className="flex items-center gap-2 text-sm text-gray-600 mb-2">
-                                    <Calendar className="w-4 h-4" />
-                                    <span>{session.time}</span>
-                                </div>
-                                <div className="flex items-center gap-2 text-sm text-gray-600">
-                                    <Users className="w-4 h-4" />
-                                    <span>{session.students} học viên</span>
-                                </div>
-                            </div>
-                        )) : (
-                            <div className="text-center py-8 text-gray-500">Không có buổi học nào sắp tới</div>
-                        )}
-                    </div>
-                </div>
+
             </div>
 
         </div>

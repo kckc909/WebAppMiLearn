@@ -1,156 +1,72 @@
-/**
- * HOOKS: useEnrollments
- * Custom hooks for Enrollments API
- */
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { enrollmentsApi } from '../api';
 
-import { useState } from 'react';
-import { enrollmentsApi } from '../API';
-import type { ApiResponse } from '../API';
+export const useEnrollments = (params?: { student_id?: number; course_id?: number }) => {
+  return useQuery({
+    queryKey: ['enrollments', params],
+    queryFn: () => enrollmentsApi.getAll(params),
+  });
+};
 
-/**
- * Hook for getting my enrollments
- */
-export function useMyEnrollments(studentId: number) {
-    const [data, setData] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+export const useMyEnrollments = (studentId: number) => {
+  return useQuery({
+    queryKey: ['enrollments', 'my', studentId],
+    queryFn: () => enrollmentsApi.getMyEnrollments(studentId),
+  });
+};
 
-    const fetchEnrollments = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await enrollmentsApi.getMyEnrollments(studentId);
-            if (response.success) {
-                setData(response.data);
-            } else {
-                setError(response.error || 'Failed to fetch enrollments');
-            }
-        } catch (err: any) {
-            setError(err.message || 'An error occurred');
-        } finally {
-            setLoading(false);
-        }
-    };
+export const useCourseEnrollments = (courseId: number) => {
+  return useQuery({
+    queryKey: ['enrollments', 'course', courseId],
+    queryFn: () => enrollmentsApi.getCourseEnrollments(courseId),
+  });
+};
 
-    return { data, loading, error, refetch: fetchEnrollments };
-}
+export const useEnroll = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: enrollmentsApi.create,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['enrollments'] });
+    },
+  });
+};
 
-/**
- * Hook for getting enrollment by ID
- */
-export function useEnrollment(id: number) {
-    const [data, setData] = useState<any>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+// Check enrollment status
+export const useCheckEnrollment = (courseId: number | undefined, userId: number | undefined) => {
+  return useQuery({
+    queryKey: ['enrollments', 'check', courseId, userId],
+    queryFn: async () => {
+      if (!courseId || !userId) {
+        return {
+          is_enrolled: false,
+          progress: 0,
+          completed_lessons: 0,
+          total_lessons: 0
+        };
+      }
+      const response = await enrollmentsApi.checkEnrollment(courseId, userId);
+      return response.data || {
+        is_enrolled: false,
+        progress: 0,
+        completed_lessons: 0,
+        total_lessons: 0
+      };
+    },
+    enabled: !!courseId && !!userId,
+  });
+};
 
-    const fetchEnrollment = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await enrollmentsApi.getById(id);
-            if (response.success) {
-                setData(response.data);
-            } else {
-                setError(response.error || 'Failed to fetch enrollment');
-            }
-        } catch (err: any) {
-            setError(err.message || 'An error occurred');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { data, loading, error, refetch: fetchEnrollment };
-}
-
-/**
- * Hook for getting course progress
- */
-export function useCourseProgress(courseId: number, studentId: number) {
-    const [data, setData] = useState<any>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const fetchProgress = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await enrollmentsApi.getCourseProgress(courseId, studentId);
-            if (response.success) {
-                setData(response.data);
-            } else {
-                setError(response.error || 'Failed to fetch progress');
-            }
-        } catch (err: any) {
-            setError(err.message || 'An error occurred');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { data, loading, error, refetch: fetchProgress };
-}
-
-/**
- * Hook for updating lesson progress
- */
-export function useUpdateLessonProgress() {
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const updateProgress = async (
-        enrollmentId: number,
-        lessonId: number,
-        isCompleted: boolean
-    ): Promise<ApiResponse<any>> => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await enrollmentsApi.updateLessonProgress(enrollmentId, lessonId, isCompleted);
-            if (!response.success) {
-                setError(response.error || 'Failed to update progress');
-            }
-            return response;
-        } catch (err: any) {
-            const errorMsg = err.message || 'An error occurred';
-            setError(errorMsg);
-            return {
-                success: false,
-                data: null,
-                error: errorMsg
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { updateProgress, loading, error };
-}
-
-/**
- * Hook for getting certificate
- */
-export function useCertificate(courseId: number, studentId: number) {
-    const [data, setData] = useState<any>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const fetchCertificate = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const response = await enrollmentsApi.getCertificate(courseId, studentId);
-            if (response.success) {
-                setData(response.data);
-            } else {
-                setError(response.error || 'Failed to fetch certificate');
-            }
-        } catch (err: any) {
-            setError(err.message || 'An error occurred');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return { data, loading, error, refetch: fetchCertificate };
-}
+// Mark lesson as complete
+export const useMarkLessonComplete = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ lessonId, userId, courseId }: { lessonId: number; userId: number; courseId: number }) =>
+      enrollmentsApi.markLessonComplete(lessonId, userId, courseId),
+    onSuccess: (data, variables) => {
+      // Invalidate enrollment queries to refresh progress
+      queryClient.invalidateQueries({ queryKey: ['enrollments', 'check', variables.courseId, variables.userId] });
+      queryClient.invalidateQueries({ queryKey: ['enrollments', 'my', variables.userId] });
+    },
+  });
+};

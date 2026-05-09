@@ -29,32 +29,6 @@ export default function InstructorLayout() {
         navigate('/');
     }
 
-    // useEffect(() => {
-    //     setUser(localStorage.getItem('user'))
-    // }, [])
-
-    // useEffect(() => {
-    //     if (user) {
-    //         toast.error('Bạn cần đăng nhập với quyền Admin để truy cập trang quản trị!')
-    //         setRedirect(true)
-    //     }
-    // }, [user])
-
-    // const handleLogout = () => {
-    //     localStorage.removeItem('user');
-    //     setUser(null)
-    // };
-    // if (!user) {
-    //     return (
-    //         <>
-    //             {alert("Bạn không có quyền truy cập website của Giảng viên(Instructor)!")}
-    //             <Navigate to={"/auth"} />
-    //         </>
-    //     )
-    // }
-    // if (user && user) {
-    // }
-    // Pass quyền
     return (
         <main className="flex h-screen bg-gray-50 overflow-hidden">
             <InstructorSidebar

@@ -1,11 +1,11 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { LogIn, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { superadmin_routes } from '../../page_routes';
-import { accService } from '../../../API';
-import { UserRole } from '../../../mock-db/enums.mock';
+import { authApi } from '../../../api/auth.api';
+import { UserRole } from '../../../types/enums';
 
 const SuperAdminLogin: React.FC = () => {
     const [showPassword, setShowPassword] = useState(false);
@@ -21,7 +21,7 @@ const SuperAdminLogin: React.FC = () => {
 
         try {
             // Use API service for login
-            const response = await accService.login(username, password);
+            const response = await authApi.login(username, password);
 
             if (!response.success || !response.data) {
                 toast.error('Tài khoản hoặc mật khẩu không đúng!');
@@ -29,22 +29,16 @@ const SuperAdminLogin: React.FC = () => {
                 return;
             }
 
-            const loginData = response.data;
-            const userData = loginData.user || loginData;
+            const loginData = response.data as any;
 
-            // Check if user has Super Admin role
-            if (userData.role !== UserRole.SUPER_ADMIN) {
-                toast.error('Bạn không có quyền Super Admin!');
+            login(loginData);
+            
+            const userData = loginData.user;
+            
+            if (userData.role !== 'SUPER_ADMIN') {
+                toast.error(`Bạn không có quyền Super Admin! Quyền hiện tại: ${userData.role}`);
                 setIsLoading(false);
                 return;
-            }
-
-            // Login successful
-            login(userData as any);
-
-            // Save token if available
-            if (loginData.token) {
-                sessionStorage.setItem("Token", loginData.token);
             }
 
             toast.success(`Chào mừng ${userData.full_name || 'Super Admin'}!`);

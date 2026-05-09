@@ -1,36 +1,35 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { CheckCircle, XCircle, Clock, Eye, FileText, Loader2, AlertCircle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle, XCircle, Eye, FileText, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { DbCoursesApi } from '../../../../API/implementations/db/DbCoursesApi';
-import { CourseStatusBadge } from '../../../../components/CourseStatusBadge';
+import { coursesApi } from '../../../../api/courses.api';
+import { CourseStatusBadge } from '../../../../components/course/CourseStatusBadge';
+import { useAuth } from '../../../../contexts/AuthContext';
+import { LoadingSpinner, ErrorMessage } from '../../../../components/common';
 
 const AdminCourseApproval: React.FC = () => {
+    const navigate = useNavigate();
+    const { user } = useAuth();
     const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
-    const [courses, setCourses] = useState<any[]>([]);
+    const [allCourses, setAllCourses] = useState<any[]>([]); // Store all courses for stats
     const [loading, setLoading] = useState(true);
     const [selectedCourse, setSelectedCourse] = useState<any>(null);
     const [showRejectDialog, setShowRejectDialog] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
 
-    const coursesApi = new DbCoursesApi();
+    // coursesApi is already imported from api/courses.api
 
     const fetchCourses = async () => {
+        console.log('[Approval] fetchCourses called');
         setLoading(true);
         try {
-            let response;
-            if (filter === 'pending') {
-                response = await coursesApi.getPendingCourses();
-            } else {
-                response = await coursesApi.getAll({
-                    ...(filter !== 'all' && { status: filter.toUpperCase() })
-                });
-            }
+            const response = await coursesApi.getAll({});
 
             if (response.success) {
-                setCourses(response.data || []);
+                setAllCourses(response.data || []);
             } else {
-                toast.error(response.message || 'Không thể tải danh sách khóa học');
+                toast.error(response.error || 'Không thể tải danh sách khóa học');
             }
         } catch (error: any) {
             toast.error(error.message || 'Có lỗi xảy ra');
@@ -41,20 +40,18 @@ const AdminCourseApproval: React.FC = () => {
 
     useEffect(() => {
         fetchCourses();
-    }, [filter]);
+    }, []); // Only fetch once on mount
 
     const handleApprove = async (courseId: number) => {
-        const accountData = sessionStorage.getItem('Account');
-        if (!accountData) {
+        if (!user || !user.id) {
             toast.error('Vui lòng đăng nhập');
             return;
         }
 
-        const account = JSON.parse(accountData);
         setIsProcessing(true);
 
         try {
-            const response = await coursesApi.approveCourse(courseId, account.id);
+            const response = await coursesApi.approveCourse(courseId, user.id);
 
             if (response.success) {
                 toast.success('Đã duyệt khóa học thành công!', {
@@ -63,9 +60,16 @@ const AdminCourseApproval: React.FC = () => {
                 });
                 fetchCourses();
             } else {
-                toast.error(response.message || 'Không thể duyệt khóa học');
+                console.error('[Approval] Approve failed:', response.error || response.message);
+                toast.error(response.error || response.message || 'Không thể duyệt khóa học');
             }
         } catch (error: any) {
+            console.error('[Approval] Approve error:', error);
+            console.error('[Approval] Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
             toast.error(error.message || 'Có lỗi xảy ra');
         } finally {
             setIsProcessing(false);
@@ -78,21 +82,28 @@ const AdminCourseApproval: React.FC = () => {
             return;
         }
 
-        const accountData = sessionStorage.getItem('Account');
-        if (!accountData) {
+        console.log('[Approval] handleReject called');
+        console.log('[Approval] Current user from context:', user);
+
+        if (!user || !user.id) {
             toast.error('Vui lòng đăng nhập');
             return;
         }
 
-        const account = JSON.parse(accountData);
         setIsProcessing(true);
 
         try {
+            console.log('[Approval] Calling rejectCourse API with:', {
+                courseId: selectedCourse.id,
+                adminId: user.id,
+                reason: rejectReason
+            });
             const response = await coursesApi.rejectCourse(
                 selectedCourse.id,
-                account.id,
+                user.id,
                 rejectReason
             );
+            console.log('[Approval] Reject response:', JSON.stringify(response, null, 2));
 
             if (response.success) {
                 toast.success('Đã từ chối khóa học', {
@@ -104,9 +115,16 @@ const AdminCourseApproval: React.FC = () => {
                 setSelectedCourse(null);
                 fetchCourses();
             } else {
-                toast.error(response.message || 'Không thể từ chối khóa học');
+                console.error('[Approval] Reject failed:', response.error || response.message);
+                toast.error(response.error || response.message || 'Không thể từ chối khóa học');
             }
         } catch (error: any) {
+            console.error('[Approval] Reject error:', error);
+            console.error('[Approval] Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
             toast.error(error.message || 'Có lỗi xảy ra');
         } finally {
             setIsProcessing(false);
@@ -120,7 +138,7 @@ const AdminCourseApproval: React.FC = () => {
     };
 
     const getStatusCount = (status: string) => {
-        return courses.filter((c: any) => {
+        return allCourses.filter((c: any) => {
             if (status === 'pending') return c.status === 'PENDING';
             if (status === 'approved') return c.status === 'PUBLISHED';
             if (status === 'rejected') return c.status === 'REJECTED';
@@ -128,12 +146,17 @@ const AdminCourseApproval: React.FC = () => {
         }).length;
     };
 
+    // Filter courses based on selected filter
+    const filteredCourses = allCourses.filter((c: any) => {
+        if (filter === 'all') return true;
+        if (filter === 'pending') return c.status === 'PENDING';
+        if (filter === 'approved') return c.status === 'PUBLISHED';
+        if (filter === 'rejected') return c.status === 'REJECTED';
+        return false;
+    });
+
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
-        );
+        return <LoadingSpinner message="Đang tải danh sách khóa học..." />;
     }
 
     return (
@@ -175,8 +198,8 @@ const AdminCourseApproval: React.FC = () => {
                             key={f.value}
                             onClick={() => setFilter(f.value as any)}
                             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === f.value
-                                    ? 'bg-primary text-white'
-                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                ? 'bg-primary text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                                 }`}
                         >
                             {f.label}
@@ -187,7 +210,7 @@ const AdminCourseApproval: React.FC = () => {
 
             {/* Courses List */}
             <div className="space-y-4">
-                {courses.map((course: any) => (
+                {filteredCourses.map((course: any) => (
                     <div key={course.id} className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex-1">
@@ -196,11 +219,13 @@ const AdminCourseApproval: React.FC = () => {
                                     <CourseStatusBadge status={course.status} />
                                 </div>
                                 <div className="flex items-center gap-4 text-sm text-slate-600 mb-2">
-                                    <span>Giảng viên: {course.accounts?.full_name || course.instructor?.full_name || 'N/A'}</span>
+                                    <span>Giảng viên: {course.users_courses_instructor_idTousers?.full_name || course.instructor?.full_name || 'N/A'}</span>
                                     <span>•</span>
                                     <span>{course.course_categories?.name || course.category?.name || 'N/A'}</span>
                                     <span>•</span>
-                                    <span>{course._count?.course_sections || 0} sections</span>
+                                    <span>{course._count?.sections || 0} chương</span>
+                                    <span>•</span>
+                                    <span>{course.computed_total_lessons || course.total_lessons || 0} bài học</span>
                                 </div>
                                 <p className="text-xs text-slate-500">
                                     Gửi ngày: {course.submitted_at ? new Date(course.submitted_at).toLocaleDateString('vi-VN') :
@@ -217,7 +242,7 @@ const AdminCourseApproval: React.FC = () => {
 
                         <div className="flex gap-2">
                             <button
-                                onClick={() => window.open(`/admin/courses/${course.id}`, '_blank')}
+                                onClick={() => navigate(`/admin/courses/${course.id}`)}
                                 className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors flex items-center gap-2"
                             >
                                 <Eye className="w-4 h-4" />
@@ -248,7 +273,7 @@ const AdminCourseApproval: React.FC = () => {
                 ))}
             </div>
 
-            {courses.length === 0 && (
+            {filteredCourses.length === 0 && (
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-12 text-center">
                     <FileText className="w-16 h-16 text-slate-300 mx-auto mb-4" />
                     <h3 className="text-lg font-semibold text-secondary mb-2">Không có khóa học nào</h3>

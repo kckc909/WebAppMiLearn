@@ -73,7 +73,7 @@ const InstructorPageHeader: React.FC<HeaderProps> = ({ toggleSidebar, handleLogo
                     {isAvatarOpen && (
                         <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg py-1 border border-gray-100 animate-fade-in-down transform origin-top-right z-50">
                             <Link
-                                to={'/' + student_routes.home}
+                                to={'/'}
                                 className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-primary"
                             >
                                 <LayoutDashboard className="mr-3 h-5 w-5" />

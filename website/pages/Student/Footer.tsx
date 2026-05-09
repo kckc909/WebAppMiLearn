@@ -1,9 +1,7 @@
-﻿import React, { useState } from 'react';
+﻿import React from 'react';
 import { IoHomeOutline, IoLogoFacebook, IoLogoGithub, IoLogoLinkedin } from 'react-icons/io5';
 import { SiZalo } from "react-icons/si";
 import { Link } from 'react-router-dom';
-import { Database, FileText } from 'lucide-react';
-import { ApiModeManager } from '../../utils/apiMode';
 
 const FooterLink: React.FC<{ to: string; children: React.ReactNode }> = ({ to, children }) => (
   <Link to={to} className="text-slate-400 hover:text-white transition-colors">{children}</Link>
@@ -33,45 +31,6 @@ const SocialIcon: React.FC<SocialIconProps> = ({ name, href = "#" }) => {
     </a>
   );
 };
-
-
-// API Mode Switch Component for Footer
-const ApiModeSwitchFooter: React.FC = () => {
-  const [useMockAPI, setUseMockAPI] = useState(() => ApiModeManager.isUsingMockAPI());
-
-  const toggleMode = () => {
-    const newMode = ApiModeManager.toggleMode();
-    setUseMockAPI(newMode === 'mock');
-    window.location.reload();
-  };
-
-  return (
-    <div className="flex items-center gap-3">
-      <span className="text-xs text-slate-500">Nguồn dữ liệu:</span>
-      <button
-        onClick={toggleMode}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${useMockAPI
-          ? 'bg-blue-500/20 text-blue-300 hover:bg-blue-500/30'
-          : 'bg-green-500/20 text-green-300 hover:bg-green-500/30'
-          }`}
-        title={`Click để chuyển sang ${useMockAPI ? 'Database' : 'Mock Data'}`}
-      >
-        {useMockAPI ? (
-          <>
-            <FileText className="w-3.5 h-3.5" />
-            Mock Data
-          </>
-        ) : (
-          <>
-            <Database className="w-3.5 h-3.5" />
-            Database
-          </>
-        )}
-        <div className={`w-2 h-2 rounded-full ${useMockAPI ? 'bg-blue-400' : 'bg-green-400'}`} />
-      </button>
-    </div>
-  );
-}
 
 const Footer: React.FC = () => {
   return (
@@ -122,9 +81,6 @@ const Footer: React.FC = () => {
         <div className="mt-12 border-t border-slate-700 pt-8">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-slate-500">&copy; {new Date().getFullYear()} MiLearn. Tất cả quyền được bảo lưu.</p>
-
-            {/* API Mode Switch */}
-            <ApiModeSwitchFooter />
           </div>
         </div>
       </div>

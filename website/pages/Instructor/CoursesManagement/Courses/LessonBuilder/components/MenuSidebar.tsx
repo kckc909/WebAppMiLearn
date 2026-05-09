@@ -1,27 +1,24 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import {
     Layout, Sparkles, Settings, ChevronDown, Plus,
     Wand2, Lightbulb, FileText, Target, Box,
     Type, Video, Code, CheckSquare, Activity, Globe,
-    AlignLeft, Columns, HelpCircle, AlertCircle, Rows, UploadCloud, BookTemplate, Bot, Upload, Layers, Trash2
+    AlignLeft, Columns, HelpCircle, AlertCircle, Rows, UploadCloud, BookTemplate, Bot, Upload, Layers, Trash2,
+    BookOpen, PenTool, FileCheck
 } from 'lucide-react';
 import { CourseData, Lesson, ContentBlock } from '../../../../../../types/lesson-builder';
+import { useLessonBuilder } from '../../../../../../contexts/LessonBuilderContext';
+import { useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 
 interface MenuSidebarProps {
-    courseData: CourseData;
-    activeLessonId: string | null;
-    currentLayoutType?: string; // Current layout from actual data
-    templates: Record<string, any>; // Received from parent
-    onSelectLesson: (id: string) => void;
-    onSelectSection: (id: string) => void;
-    onAddSection: () => void;
-    onAddLesson: (sectionId: string) => void;
-    onUpdateLesson: (updates: Partial<Lesson>) => void;
-    onApplyTemplate: (templateKey: string) => void;
-    onCreateTemplate: (name: string) => void;
-    onDeleteTemplate: (key: string) => void;
-    onAIGenerate: (scope: 'lesson' | 'section' | 'course', prompt: string, files: File[]) => void;
+    templates?: Record<string, any>; // Received from parent (local state)
+    onApplyTemplate?: (templateKey: string) => void;
+    onCreateTemplate?: (name: string) => void;
+    onDeleteTemplate?: (key: string) => void;
+    onAIGenerate?: (scope: 'lesson' | 'section' | 'course', prompt: string, files: File[]) => void;
+    isEditable?: boolean; // Whether user can edit (DRAFT/REJECTED only)
 }
 
 type MenuTab = 'structure' | 'layout' | 'templates' | 'blocks' | 'ai';
@@ -39,16 +36,65 @@ const BLOCK_TYPES = [
 ];
 
 export const MenuSidebar: React.FC<MenuSidebarProps> = ({
-    courseData, activeLessonId, currentLayoutType, templates,
-    onSelectLesson, onSelectSection, onAddSection, onAddLesson, onUpdateLesson,
-    onApplyTemplate, onCreateTemplate, onDeleteTemplate, onAIGenerate
+    templates,
+    onApplyTemplate,
+    onCreateTemplate,
+    onDeleteTemplate,
+    onAIGenerate,
+    isEditable = true // Default to true for backward compatibility
 }) => {
+    const navigate = useNavigate();
+    const { courseId } = useParams<{ courseId: string }>();
+    
+    // Get course data from context
+    const {
+        courseData,
+        activeLessonContent,
+        addSection,
+        updateSection,
+        deleteSection,
+        addLesson,
+        updateLesson,
+        updateLayout,
+        selectLesson,
+        markAsChanged
+    } = useLessonBuilder();
+
+    const activeLessonId = courseData?.activeLessonId;
+    const currentLayoutType = activeLessonContent?.layoutType;
     const [activeTab, setActiveTab] = useState<MenuTab>('structure');
     const [newTemplateName, setNewTemplateName] = useState('');
     const [isCreatingTemplate, setIsCreatingTemplate] = useState(false);
     const [expandedSections, setExpandedSections] = useState<string[]>(
-        courseData.sections.map(s => s.id) // All sections expanded by default
+        courseData?.sections?.map(s => s.id) || [] // All sections expanded by default
     );
+    
+    // Track last layout update to prevent duplicate calls
+    const lastLayoutUpdateRef = useRef<{ layout: string; timestamp: number } | null>(null);
+
+    // Debug logging
+    useEffect(() => {
+        console.log('[MenuSidebar] Debug info:', {
+            activeLessonId,
+            currentLayoutType,
+            activeLessonContent,
+            hasActiveLessonContent: !!activeLessonContent
+        });
+    }, [activeLessonId, currentLayoutType, activeLessonContent]);
+
+    // Sync expandedSections when courseData changes (e.g., after save)
+    useEffect(() => {
+        if (!courseData?.sections) return;
+        
+        const currentSectionIds = courseData.sections.map(s => s.id);
+        setExpandedSections(prev => {
+            // Keep existing expanded state for sections that still exist
+            const validExpandedIds = prev.filter(id => currentSectionIds.includes(id));
+            // Add new sections to expanded state
+            const newSectionIds = currentSectionIds.filter(id => !prev.includes(id));
+            return [...validExpandedIds, ...newSectionIds];
+        });
+    }, [courseData?.sections]);
 
     // AI State
     const [aiScope, setAiScope] = useState<'lesson' | 'section' | 'course'>('lesson');
@@ -56,9 +102,9 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
     const [aiFiles, setAiFiles] = useState<File[]>([]);
     const [isGenerating, setIsGenerating] = useState(false);
 
-    const activeLesson = courseData.sections
-        .flatMap(s => s.lessons)
-        .find(l => l.id === activeLessonId);
+    const activeLesson = courseData?.sections
+        ?.flatMap(s => s.lessons)
+        ?.find(l => String(l.id) === String(activeLessonId));
 
     const toggleSection = (sectionId: string) => {
         setExpandedSections(prev =>
@@ -68,11 +114,24 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
         );
     };
 
+    // Get lesson type icon and color
+    const getLessonTypeIcon = (lessonType?: string) => {
+        switch (lessonType) {
+            case 'PRACTICE':
+                return { icon: <PenTool size={14} />, color: 'text-green-600', bg: 'bg-green-50' };
+            case 'EXAM':
+                return { icon: <FileCheck size={14} />, color: 'text-orange-600', bg: 'bg-orange-50' };
+            case 'THEORY':
+            default:
+                return { icon: <BookOpen size={14} />, color: 'text-blue-600', bg: 'bg-blue-50' };
+        }
+    };
+
     const handleGenerate = () => {
         setIsGenerating(true);
         // Simulate API delay
         setTimeout(() => {
-            onAIGenerate(aiScope, aiPrompt, aiFiles);
+            onAIGenerate?.(aiScope, aiPrompt, aiFiles);
             setIsGenerating(false);
             setAiPrompt('');
             setAiFiles([]);
@@ -81,9 +140,69 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
 
     const handleSaveTemplate = () => {
         if (newTemplateName.trim()) {
-            onCreateTemplate(newTemplateName);
+            onCreateTemplate?.(newTemplateName);
             setNewTemplateName('');
             setIsCreatingTemplate(false);
+        }
+    };
+
+    // Handler for selecting a lesson
+    const handleSelectLesson = (lessonId: string) => {
+        navigate(`/instructor/courses/${courseId}/lesson-builder/${lessonId}`);
+    };
+
+    // Handler for selecting a section (opens section settings in parent)
+    const handleSelectSection = (sectionId: string) => {
+        // This will be handled by parent component's state
+        // We'll emit a custom event or use a callback
+        window.dispatchEvent(new CustomEvent('selectSection', { detail: { sectionId } }));
+    };
+
+    // Handler for adding a section
+    const handleAddSection = async () => {
+        const newSectionId = await addSection();
+        // Emit event to open section settings
+        if (newSectionId) {
+            window.dispatchEvent(new CustomEvent('selectSection', { detail: { sectionId: newSectionId } }));
+        }
+    };
+
+    // Handler for adding a lesson
+    const handleAddLesson = async (sectionId: string) => {
+        const newLessonId = await addLesson(sectionId);
+        if (newLessonId) {
+            navigate(`/instructor/courses/${courseId}/lesson-builder/${newLessonId}`);
+        }
+    };
+
+    // Handler for updating lesson
+    const handleUpdateLesson = async (updates: any) => {
+        console.log('[MenuSidebar] handleUpdateLesson called:', { 
+            updates, 
+            currentLayoutType,
+            activeLessonContentLayout: activeLessonContent?.layoutType 
+        });
+
+        // Update layout type if changed
+        if (updates.layout) {
+            // Prevent duplicate calls within 500ms
+            const now = Date.now();
+            if (lastLayoutUpdateRef.current && 
+                lastLayoutUpdateRef.current.layout === updates.layout &&
+                now - lastLayoutUpdateRef.current.timestamp < 500) {
+                console.log('[MenuSidebar] Ignoring duplicate layout update');
+                return;
+            }
+            
+            lastLayoutUpdateRef.current = { layout: updates.layout, timestamp: now };
+            
+            try {
+                await updateLayout(updates.layout);
+                // Toast removed - silent update for better UX
+            } catch (err) {
+                console.error('Failed to change layout:', err);
+                toast.error('Đổi layout thất bại');
+            }
         }
     };
 
@@ -97,30 +216,34 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                     onClick={() => setActiveTab('structure')}
                     label="Cấu trúc khóa học"
                 />
-                <NavIcon
-                    icon={<BookTemplate size={20} />}
-                    isActive={activeTab === 'templates'}
-                    onClick={() => setActiveTab('templates')}
-                    label="Mẫu"
-                />
-                <NavIcon
-                    icon={<Columns size={20} />}
-                    isActive={activeTab === 'layout'}
-                    onClick={() => setActiveTab('layout')}
-                    label="Bố cục bài học"
-                />
-                <NavIcon
-                    icon={<Box size={20} />}
-                    isActive={activeTab === 'blocks'}
-                    onClick={() => setActiveTab('blocks')}
-                    label="Khối nội dung"
-                />
-                <NavIcon
-                    icon={<Sparkles size={20} />}
-                    isActive={activeTab === 'ai'}
-                    onClick={() => setActiveTab('ai')}
-                    label="Trợ lý AI"
-                />
+                {isEditable && (
+                    <>
+                        <NavIcon
+                            icon={<BookTemplate size={20} />}
+                            isActive={activeTab === 'templates'}
+                            onClick={() => setActiveTab('templates')}
+                            label="Mẫu"
+                        />
+                        <NavIcon
+                            icon={<Columns size={20} />}
+                            isActive={activeTab === 'layout'}
+                            onClick={() => setActiveTab('layout')}
+                            label="Bố cục bài học"
+                        />
+                        <NavIcon
+                            icon={<Box size={20} />}
+                            isActive={activeTab === 'blocks'}
+                            onClick={() => setActiveTab('blocks')}
+                            label="Khối nội dung"
+                        />
+                        <NavIcon
+                            icon={<Sparkles size={20} />}
+                            isActive={activeTab === 'ai'}
+                            onClick={() => setActiveTab('ai')}
+                            label="Trợ lý AI"
+                        />
+                    </>
+                )}
             </div>
 
             {/* Panel Content */}
@@ -149,7 +272,7 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 {section.title}
                                             </div>
                                             <button
-                                                onClick={(e) => { e.stopPropagation(); onSelectSection(section.id); }}
+                                                onClick={(e) => { e.stopPropagation(); handleSelectSection(section.id); }}
                                                 className="text-slate-400 hover:text-blue-600 opacity-0 group-hover:opacity-100 transition-all p-1"
                                                 title="Cài đặt chương"
                                             >
@@ -158,37 +281,47 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                         </div>
                                         {isExpanded && (
                                             <div className="ml-2 pl-2 border-l border-slate-200 space-y-1">
-                                                {section.lessons.map(lesson => (
+                                                {section.lessons.map(lesson => {
+                                                    const typeInfo = getLessonTypeIcon(lesson.lesson_type);
+                                                    return (
+                                                        <button
+                                                            key={lesson.id}
+                                                            onClick={() => handleSelectLesson(lesson.id)}
+                                                            className={`w-full text-left px-2 py-1.5 rounded text-sm flex items-center gap-2 ${String(activeLessonId) === String(lesson.id)
+                                                                ? 'bg-blue-50 text-blue-700 font-medium'
+                                                                : 'text-slate-600 hover:bg-slate-50'
+                                                                }`}
+                                                        >
+                                                            <span className={`flex-shrink-0 p-1 rounded ${typeInfo.bg} ${typeInfo.color}`}>
+                                                                {typeInfo.icon}
+                                                            </span>
+                                                            <span className={`truncate ${!lesson.title ? 'text-slate-400 italic' : ''}`}>
+                                                                {lesson.title || '(Chưa đặt tên)'}
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+                                                {isEditable && (
                                                     <button
-                                                        key={lesson.id}
-                                                        onClick={() => onSelectLesson(lesson.id)}
-                                                        className={`w-full text-left px-2 py-1.5 rounded text-sm flex items-center gap-2 ${activeLessonId === lesson.id
-                                                            ? 'bg-blue-50 text-blue-700 font-medium'
-                                                            : 'text-slate-600 hover:bg-slate-50'
-                                                            }`}
+                                                        onClick={() => handleAddLesson(section.id)}
+                                                        className="w-full text-left px-2 py-1 text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors"
                                                     >
-                                                        <span className={`truncate ${!lesson.title ? 'text-slate-400 italic' : ''}`}>
-                                                            {lesson.title || '(Chưa đặt tên)'}
-                                                        </span>
+                                                        <Plus size={12} /> Thêm bài học
                                                     </button>
-                                                ))}
-                                                <button
-                                                    onClick={() => onAddLesson(section.id)}
-                                                    className="w-full text-left px-2 py-1 text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors"
-                                                >
-                                                    <Plus size={12} /> Thêm bài học
-                                                </button>
+                                                )}
                                             </div>
                                         )}
                                     </div>
                                 );
                             })}
-                            <button
-                                onClick={onAddSection}
-                                className="w-full py-2 text-sm text-slate-500 border border-dashed border-slate-300 rounded hover:bg-slate-50 mt-2 transition-colors"
-                            >
-                                + Thêm chương
-                            </button>
+                            {isEditable && (
+                                <button
+                                    onClick={handleAddSection}
+                                    className="w-full py-2 text-sm text-slate-500 border border-dashed border-slate-300 rounded hover:bg-slate-50 mt-2 transition-colors"
+                                >
+                                    + Thêm chương
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
@@ -203,17 +336,17 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
 
                         {/* List of Templates */}
                         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                            {activeLesson ? (
+                            {activeLessonId && activeLessonContent ? (
                                 <>
-                                    {Object.entries(templates).map(([key, tmpl]: any) => (
+                                    {Object.entries(templates || {}).map(([key, tmpl]: any) => (
                                         <TemplateCard
                                             key={key}
                                             title={tmpl.title || key}
                                             description={`${tmpl.layout} layout • ${Object.values(tmpl.content).flat().length} blocks`}
                                             icon={<Layout size={16} />}
-                                            onClick={() => onApplyTemplate(key)}
+                                            onClick={() => onApplyTemplate?.(key)}
                                             onDelete={() => {
-                                                if (window.confirm('Xóa template này?')) onDeleteTemplate(key);
+                                                if (window.confirm('Xóa template này?')) onDeleteTemplate?.(key);
                                             }}
                                         />
                                     ))}
@@ -256,7 +389,13 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                     </div>
                                 </>
                             ) : (
-                                <div className="text-center text-slate-400 text-sm mt-10">Chọn bài học để quản lý template.</div>
+                                <div className="text-center text-slate-400 text-sm mt-10">
+                                    <AlertCircle size={24} className="mx-auto mb-2 text-slate-300" />
+                                    <p>Chọn bài học để quản lý template.</p>
+                                    {activeLessonId && !activeLessonContent && (
+                                        <p className="text-xs mt-2 text-slate-500">Đang tải nội dung bài học...</p>
+                                    )}
+                                </div>
                             )}
                         </div>
                     </div>
@@ -269,9 +408,16 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                             <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Bố cục bài học</h2>
                         </div>
                         <div className="p-4 overflow-y-auto">
-                            {activeLesson ? (
+                            {activeLessonId && activeLessonContent ? (
                                 <div className="space-y-3">
-                                    <p className="text-xs text-slate-500 mb-3">Chọn cách bố trí các vùng nội dung cho bài học này.</p>
+                                    <div className="flex items-center justify-between mb-3">
+                                        <p className="text-xs text-slate-500">Chọn cách bố trí các vùng nội dung cho bài học này.</p>
+                                        {!currentLayoutType && (
+                                            <span className="px-2 py-1 bg-yellow-100 text-yellow-700 text-xs rounded-full">
+                                                Chưa chọn layout
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {/* Single Column */}
                                     <LayoutOption
@@ -281,8 +427,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="w-6 h-4 bg-blue-400 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'single'}
-                                        onClick={() => onUpdateLesson({ layout: 'single' })}
+                                        selected={currentLayoutType === 'single'}
+                                        onClick={() => handleUpdateLesson({ layout: 'single' })}
                                         desc="Bố cục dọc chuẩn. Phù hợp cho bài tập trung đọc."
                                     />
 
@@ -295,8 +441,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="w-3 h-4 bg-blue-400 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'split'}
-                                        onClick={() => onUpdateLesson({ layout: 'split' })}
+                                        selected={currentLayoutType === 'split'}
+                                        onClick={() => handleUpdateLesson({ layout: 'split' })}
                                         desc="Hai cột bằng nhau. Phù hợp Video + Ghi chú."
                                     />
 
@@ -309,8 +455,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="w-4 h-4 bg-blue-400 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'sidebar-left'}
-                                        onClick={() => onUpdateLesson({ layout: 'sidebar-left' })}
+                                        selected={currentLayoutType === 'sidebar-left'}
+                                        onClick={() => handleUpdateLesson({ layout: 'sidebar-left' })}
                                         desc="Thanh hẹp bên trái, nội dung chính bên phải."
                                     />
 
@@ -323,8 +469,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="w-2 h-4 bg-blue-300 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'sidebar-right'}
-                                        onClick={() => onUpdateLesson({ layout: 'sidebar-right' })}
+                                        selected={currentLayoutType === 'sidebar-right'}
+                                        onClick={() => handleUpdateLesson({ layout: 'sidebar-right' })}
                                         desc="Nội dung chính với thanh ghi chú bên phải."
                                     />
 
@@ -339,8 +485,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="bg-blue-400 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'grid'}
-                                        onClick={() => onUpdateLesson({ layout: 'grid' })}
+                                        selected={currentLayoutType === 'grid'}
+                                        onClick={() => handleUpdateLesson({ layout: 'grid' })}
                                         desc="Bốn ô bằng nhau. Tuyệt vời cho dashboard."
                                     />
 
@@ -353,8 +499,8 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="flex-1 bg-blue-300 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'stacked'}
-                                        onClick={() => onUpdateLesson({ layout: 'stacked' })}
+                                        selected={currentLayoutType === 'stacked'}
+                                        onClick={() => handleUpdateLesson({ layout: 'stacked' })}
                                         desc="Vùng lớn ở trên, nội dung ở dưới. Phù hợp video."
                                     />
 
@@ -366,18 +512,47 @@ export const MenuSidebar: React.FC<MenuSidebarProps> = ({
                                                 <div className="w-4 h-4 bg-blue-400 rounded-sm" />
                                             </div>
                                         }
-                                        selected={(currentLayoutType || activeLesson?.layout) === 'focus'}
-                                        onClick={() => onUpdateLesson({ layout: 'focus' })}
+                                        selected={currentLayoutType === 'focus'}
+                                        onClick={() => handleUpdateLesson({ layout: 'focus' })}
                                         desc="Nội dung căn giữa. Phù hợp đọc và kiểm tra."
                                     />
 
-                                    <div className="mt-4 p-3 bg-blue-50 rounded-lg text-xs text-blue-700 border border-blue-100">
-                                        <AlertCircle size={14} className="inline mr-1 mb-0.5" />
-                                        Đổi bố cục sẽ giữ nội dung nhưng có thể di chuyển blocks sang vùng khác.
-                                    </div>
+                                    {!currentLayoutType && (
+                                        <div className="mt-4 p-3 bg-yellow-50 rounded-lg text-xs text-yellow-700 border border-yellow-100">
+                                            <AlertCircle size={14} className="inline mr-1 mb-0.5" />
+                                            <div className="mb-2">Bài học này chưa có bố cục. Chọn layout bạn dùng:</div>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => handleUpdateLesson({ layout: 'single' })}
+                                                    className="flex-1 py-1.5 bg-yellow-600 text-white rounded text-xs font-medium hover:bg-yellow-700 transition-colors"
+                                                >
+                                                    Dùng Cột đơn
+                                                </button>
+                                                <button
+                                                    onClick={() => handleUpdateLesson({ layout: 'split' })}
+                                                    className="flex-1 py-1.5 bg-white text-yellow-700 border border-yellow-300 rounded text-xs font-medium hover:bg-yellow-50 transition-colors"
+                                                >
+                                                    Dùng Chia đôi
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {currentLayoutType && (
+                                        <div className="mt-4 p-3 bg-blue-50 rounded-lg text-xs text-blue-700 border border-blue-100">
+                                            <AlertCircle size={14} className="inline mr-1 mb-0.5" />
+                                            Đổi bố cục sẽ giữ nội dung nhưng có thể di chuyển blocks sang vùng khác.
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
-                                <div className="text-center text-slate-400 text-sm mt-10">Vui lòng chọn bài học trước.</div>
+                                <div className="text-center text-slate-400 text-sm mt-10">
+                                    <AlertCircle size={24} className="mx-auto mb-2 text-slate-300" />
+                                    <p>Vui lòng chọn bài học trước.</p>
+                                    {activeLessonId && !activeLessonContent && (
+                                        <p className="text-xs mt-2 text-slate-500">Đang tải nội dung bài học...</p>
+                                    )}
+                                </div>
                             )}
                         </div>
                     </div>

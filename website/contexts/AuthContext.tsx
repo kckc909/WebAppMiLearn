@@ -18,37 +18,45 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const [user, setUser] = useState<SafeUser | null>(null);
 
     useEffect(() => {
-        // Kiểm tra sessionStorage khi component mount
-        // sessionStorage riêng biệt cho mỗi tab, không chia sẻ giữa các tabs
-        const storedUser = sessionStorage.getItem('Account');
-        if (storedUser) {
+        const storedUser = localStorage.getItem('User');
+        const storedToken = localStorage.getItem('AccessToken');
+        
+        if (storedUser && storedToken && storedUser !== 'undefined' && storedUser !== 'null') {
             try {
                 const parsedUser = JSON.parse(storedUser);
                 setUser(parsedUser);
             } catch (error) {
-                console.error('Error parsing user data:', error);
-                sessionStorage.removeItem('Account');
+                localStorage.removeItem('User');
+                localStorage.removeItem('AccessToken');
             }
         }
     }, []);
 
-    const login = (userData: SafeUser) => {
+    const login = (loginResponse: any) => {
+        // Backend returns: {access_token: "...", user: {...}}
+        const userData = loginResponse.user;
+        const token = loginResponse.access_token;
+
         setUser(userData);
-        // Sử dụng sessionStorage để mỗi tab có session riêng
-        sessionStorage.setItem('Account', JSON.stringify(userData));
+
+        localStorage.setItem('User', JSON.stringify(userData));
+
+        if (token) {
+            localStorage.setItem('AccessToken', token);
+        }
     };
 
     const logout = () => {
         setUser(null);
-        sessionStorage.removeItem('Account');
-        sessionStorage.removeItem('Token');
+        localStorage.removeItem('User');
+        localStorage.removeItem('AccessToken');
     };
 
     const updateUser = (userData: Partial<SafeUser>) => {
         if (user) {
             const updatedUser = { ...user, ...userData };
             setUser(updatedUser);
-            sessionStorage.setItem('Account', JSON.stringify(updatedUser));
+            localStorage.setItem('User', JSON.stringify(updatedUser));
         }
     };
 

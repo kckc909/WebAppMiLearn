@@ -1,39 +1,54 @@
-﻿/**
- * LESSON SETTINGS PANEL
- * Edit lesson-level metadata and layout settings with auto-apply
- */
-
+﻿
 import React, { useState, useEffect } from 'react';
-import { X, Settings, Layout as LayoutIcon, Info, Trash2 } from 'lucide-react';
-import type { LessonVersion } from '../../../../../../mock-db';
+import { X, Settings, Layout as LayoutIcon, Trash2, BookOpen, PenTool, FileCheck } from 'lucide-react';
+import { useLessonBuilder } from '../../../../../../contexts/LessonBuilderContext';
 
 interface LessonSettingsPanelProps {
-    lessonVersion: LessonVersion;
-    lessonTitle?: string;
-    lessonDescription?: string;
-    onUpdate: (metadata: LessonVersion['metadata']) => void;
-    onUpdateTitle?: (title: string) => void;
-    onUpdateDescription?: (description: string) => void;
-    onDelete?: () => void;
+    lessonId: string;
+    isOpen: boolean;
     onClose: () => void;
+    onDelete?: () => void;
 }
 
 export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
-    lessonVersion,
-    lessonTitle = 'Lesson',
-    lessonDescription = '',
-    onUpdate,
-    onUpdateTitle,
-    onUpdateDescription,
-    onDelete,
-    onClose
+    lessonId,
+    isOpen,
+    onClose,
+    onDelete
 }) => {
+    // Get course data from context
+    const {
+        courseData,
+        activeLessonContent,
+        updateLesson,
+        updateMetadata,
+        updateLayout,
+        markAsChanged
+    } = useLessonBuilder();
+
+    // Find the current lesson from courseData
+    const allLessons = courseData?.sections?.flatMap(s => s.lessons) || [];
+    const currentLesson = allLessons.find(l => l.id.toString() === lessonId);
+
+    const lessonTitle = currentLesson?.title || '';
+    const lessonDescription = currentLesson?.description || '';
+    const lessonAllowPreview = currentLesson?.allow_preview || false;  // Changed from is_preview
+    const lessonType = currentLesson?.lesson_type || 'THEORY'; // Get lesson type
+    const lessonVersion = activeLessonContent ? {
+        id: activeLessonContent.versionId,
+        layout_type: activeLessonContent.layoutType,
+        metadata: activeLessonContent.metadata || {}
+    } : undefined;
+
     // Defensive: ensure metadata exists
     const initialMetadata = lessonVersion?.metadata || {};
     const [metadata, setMetadata] = useState(initialMetadata);
     const [title, setTitle] = useState(lessonTitle);
     const [description, setDescription] = useState(lessonDescription);
-    
+    const [allowPreview, setAllowPreview] = useState(lessonAllowPreview);  // Changed from isPreview
+    const [selectedLessonType, setSelectedLessonType] = useState(lessonType); // Track lesson type
+    const [layoutType, setLayoutType] = useState(lessonVersion?.layout_type || 'single');
+
     // Ref for title input to auto-focus
     const titleInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -42,7 +57,11 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
         if (lessonVersion?.metadata) {
             setMetadata(lessonVersion.metadata);
         }
-    }, [lessonVersion?.id]);
+        // IMPORTANT: Sync layoutType with lessonVersion to prevent conflicts
+        if (lessonVersion?.layout_type) {
+            setLayoutType(lessonVersion.layout_type);
+        }
+    }, [lessonVersion?.id, lessonVersion?.layout_type]);
 
     useEffect(() => {
         setTitle(lessonTitle);
@@ -59,38 +78,41 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
         setDescription(lessonDescription);
     }, [lessonDescription]);
 
-    // Handler to allow empty title (like section title)
+    // Sync allowPreview with lesson data
+    useEffect(() => {
+        setAllowPreview(lessonAllowPreview);
+    }, [lessonAllowPreview]);
+
+    // Sync lesson type with lesson data
+    useEffect(() => {
+        setSelectedLessonType(lessonType);
+    }, [lessonType]);
+
+    // Handler for title changes - update immediately
     const handleTitleChange = (newTitle: string) => {
         setTitle(newTitle);
+        // Update context immediately
+        updateLesson(lessonId, { title: newTitle }, true);
     };
+
+    // Handler for description changes - update immediately
+    const handleDescriptionChange = (newDescription: string) => {
+        setDescription(newDescription);
+        // Update context immediately
+        updateLesson(lessonId, { description: newDescription }, true);
+    };
+
+    // REMOVED: AUTO-APPLY layout effect - causes conflicts with MenuSidebar layout changes
+    // Layout should only be changed from MenuSidebar, not from LessonSettingsPanel
 
     // AUTO-APPLY: Update parent whenever metadata changes
     useEffect(() => {
         const timer = setTimeout(() => {
-            onUpdate(metadata);
+            updateMetadata(metadata);
+            markAsChanged();
         }, 300);
         return () => clearTimeout(timer);
     }, [metadata]);
-
-    // AUTO-APPLY: Update title
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            if (onUpdateTitle && title !== lessonTitle) {
-                onUpdateTitle(title);
-            }
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [title]);
-
-    // AUTO-APPLY: Update description
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            if (onUpdateDescription && description !== lessonDescription) {
-                onUpdateDescription(description);
-            }
-        }, 300);
-        return () => clearTimeout(timer);
-    }, [description]);
 
     return (
         <div className="h-full flex flex-col">
@@ -99,7 +121,7 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
                 <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                         <LayoutIcon size={18} className="text-slate-400" />
-                        <h3 className="font-bold text-slate-800">Lesson Settings</h3>
+                        <h3 className="font-bold text-slate-800">Thông tin bài học</h3>
                     </div>
                     <button
                         onClick={onClose}
@@ -108,9 +130,6 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
                         <X size={18} />
                     </button>
                 </div>
-                <p className="text-xs text-slate-500">
-                    Layout: {lessonVersion?.layout_type || 'N/A'} • Version {lessonVersion?.version_number || 'N/A'}
-                </p>
             </div>
 
             {/* Content */}
@@ -118,7 +137,7 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
                 {/* Lesson Title */}
                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Lesson Title
+                        Tên bài học
                     </label>
                     <input
                         ref={titleInputRef}
@@ -126,116 +145,124 @@ export const LessonSettingsPanel: React.FC<LessonSettingsPanelProps> = ({
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={title}
                         onChange={(e) => handleTitleChange(e.target.value)}
-                        placeholder="Enter lesson title..."
+                        placeholder="Nhập tên bài học..."
                     />
                 </div>
 
-                {/* Learning Objective (per-lesson description) */}
+                {/* Lesson Description */}
                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
-                        <Info size={14} className="inline mr-1" />
-                        Learning Objective
+                        Mô tả bài học
                     </label>
                     <textarea
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        rows={3}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="What will students learn in this lesson?"
+                        onChange={(e) => handleDescriptionChange(e.target.value)}
+                        placeholder="Nhập mô tả bài học..."
+                        rows={3}
                     />
                 </div>
 
-                {/* Estimated Time */}
+                {/* Lesson Type Selector */}
                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Estimated Time (minutes)
+                        Loại bài học
                     </label>
-                    <input
-                        type="number"
-                        min="1"
-                        max="300"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        value={metadata.estimated_time || 10}
-                        onChange={(e) => setMetadata({ ...metadata, estimated_time: parseInt(e.target.value) || 10 })}
-                    />
+                    <div className="grid grid-cols-3 gap-2">
+                        {/* Theory */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedLessonType('THEORY');
+                                updateLesson(lessonId, { lesson_type: 'THEORY' });
+                            }}
+                            className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
+                                selectedLessonType === 'THEORY'
+                                    ? 'border-blue-500 bg-blue-50 text-blue-700'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                            }`}
+                        >
+                            <BookOpen size={20} />
+                            <span className="text-xs font-medium">Lý thuyết</span>
+                        </button>
+
+                        {/* Practice */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedLessonType('PRACTICE');
+                                updateLesson(lessonId, { lesson_type: 'PRACTICE' });
+                            }}
+                            className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
+                                selectedLessonType === 'PRACTICE'
+                                    ? 'border-green-500 bg-green-50 text-green-700'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                            }`}
+                        >
+                            <PenTool size={20} />
+                            <span className="text-xs font-medium">Thực hành</span>
+                        </button>
+
+                        {/* Exam */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedLessonType('EXAM');
+                                updateLesson(lessonId, { lesson_type: 'EXAM' });
+                            }}
+                            className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
+                                selectedLessonType === 'EXAM'
+                                    ? 'border-orange-500 bg-orange-50 text-orange-700'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                            }`}
+                        >
+                            <FileCheck size={20} />
+                            <span className="text-xs font-medium">Kiểm tra</span>
+                        </button>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2">
+                        {selectedLessonType === 'THEORY' && 'Bài học lý thuyết với nội dung giảng dạy'}
+                        {selectedLessonType === 'PRACTICE' && 'Bài tập thực hành code với test cases'}
+                        {selectedLessonType === 'EXAM' && 'Bài kiểm tra với câu hỏi trắc nghiệm'}
+                    </p>
                 </div>
 
-                {/* Optional Lesson */}
+                {/* Layout Display */}
+                <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Layout: {layoutType.charAt(0).toUpperCase() + layoutType.slice(1)}
+                    </label>
+                </div>
+
+                {/* Preview Lesson */}
                 <div className="flex items-center gap-2">
                     <input
                         type="checkbox"
-                        id="is_optional"
-                        checked={metadata.is_optional || false}
-                        onChange={(e) => setMetadata({ ...metadata, is_optional: e.target.checked })}
+                        id="allow_preview"
+                        checked={allowPreview}
+                        onChange={(e) => {
+                            const newValue = e.target.checked;
+                            setAllowPreview(newValue);
+                            // Update lesson - will call API directly without triggering auto-save
+                            updateLesson(lessonId, { allow_preview: newValue });
+                        }}
                         className="rounded"
                     />
-                    <label htmlFor="is_optional" className="text-sm text-slate-700">
-                        Mark as optional lesson
+                    <label htmlFor="allow_preview" className="text-sm text-slate-700">
+                        Cho phép học thử
                     </label>
-                </div>
-
-                {/* Visual Settings */}
-                <div className="pt-4 border-t border-slate-200">
-                    <h4 className="text-sm font-bold text-slate-700 mb-3">Layout Settings</h4>
-
-                    <div className="space-y-3">
-                        <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">Container Width</label>
-                            <select
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm"
-                                value={metadata.container_width || 'max-w-7xl'}
-                                onChange={(e) => setMetadata({ ...metadata, container_width: e.target.value })}
-                            >
-                                <option value="max-w-3xl">Narrow (max-w-3xl)</option>
-                                <option value="max-w-5xl">Medium (max-w-5xl)</option>
-                                <option value="max-w-7xl">Wide (max-w-7xl)</option>
-                                <option value="max-w-full">Full Width</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">Gap Between Blocks</label>
-                            <select
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm"
-                                value={metadata.gap_size || 'gap-6'}
-                                onChange={(e) => setMetadata({ ...metadata, gap_size: e.target.value })}
-                            >
-                                <option value="gap-2">Small (gap-2)</option>
-                                <option value="gap-4">Medium (gap-4)</option>
-                                <option value="gap-6">Large (gap-6)</option>
-                                <option value="gap-8">Extra Large (gap-8)</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">Background Color</label>
-                            <select
-                                className="w-full px-2 py-1.5 border border-slate-300 rounded text-sm"
-                                value={metadata.background_color || 'bg-slate-50'}
-                                onChange={(e) => setMetadata({ ...metadata, background_color: e.target.value })}
-                            >
-                                <option value="bg-white">White</option>
-                                <option value="bg-slate-50">Light Gray</option>
-                                <option value="bg-blue-50">Light Blue</option>
-                                <option value="bg-slate-100">Medium Gray</option>
-                            </select>
-                        </div>
-                    </div>
                 </div>
             </div>
 
             {/* Footer */}
             <div className="p-4 border-t border-slate-200 space-y-2">
-                <p className="text-xs text-green-700 text-center mb-2">
-                    ✓ Changes are applied automatically
-                </p>
                 {onDelete && (
                     <button
                         onClick={onDelete}
                         className="w-full flex items-center justify-center gap-2 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg font-medium hover:bg-red-100 transition-colors"
                     >
                         <Trash2 size={16} />
-                        Delete Lesson
+                        Xóa bài học
                     </button>
                 )}
             </div>

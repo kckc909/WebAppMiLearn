@@ -1,19 +1,45 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-    Plus,
-    Search,
-    BookOpen,
-    Users,
-    Star,
-    Clock,
-    MoreVertical,
-    Edit,
-    Eye,
-    TrendingUp
-} from 'lucide-react';
-import { useInstructorCourses } from '../../../../hooks/useApi';
+import { Plus, Search, Filter, MoreVertical, Edit, Trash2, Eye, Users, BookOpen, Clock, Star, TrendingUp } from 'lucide-react';
+import { getStorageUrl } from '@/utils/storageUrl';
+import { coursesApi } from '../../../../api/courses.api';
 import { useAuth } from '../../../../contexts/AuthContext';
+
+// Custom hook for instructor courses
+const useInstructorCourses = (instructorId?: number) => {
+    const [courses, setCourses] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchCourses = async () => {
+        try {
+            setLoading(true);
+            const response = await coursesApi.getAll({ instructor_id: instructorId });
+            if (response.success) {
+                setCourses(response.data);
+                setError(null);
+            } else {
+                setError(response.error || 'Failed to fetch courses');
+                setCourses([]);
+            }
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch courses');
+            setCourses([]);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (instructorId) {
+            fetchCourses();
+        } else {
+            setLoading(false);
+        }
+    }, [instructorId]);
+
+    return { data: courses, loading, error, refetch: fetchCourses };
+};
 
 type StatusFilter = 'all' | 'published' | 'draft' | 'pending' | 'rejected';
 
@@ -91,11 +117,11 @@ const CoursesListPage: React.FC = () => {
     });
 
     if (loading) {
-        return <div className="flex items-center justify-center h-64">�ang t?i...</div>;
+        return <div className="flex items-center justify-center h-64">Đang tải...</div>;
     }
 
     if (error) {
-        return <div className="text-red-500">L?i: {error}</div>;
+        return <div className="m-10 text-red-500">Lỗi: {error}</div>;
     }
 
     return (
@@ -156,7 +182,7 @@ const CoursesListPage: React.FC = () => {
                         {/* Thumbnail */}
                         <div className="relative">
                             <img
-                                src={course.thumbnail_url || `https://via.placeholder.com/400x225?text=${encodeURIComponent(course.title || 'Course')}`}
+                                src={getStorageUrl(course.thumbnail_url) || `https://via.placeholder.com/400x225?text=${encodeURIComponent(course.title || 'Course')}`}
                                 alt={course.title}
                                 className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
                                 onError={(e) => {

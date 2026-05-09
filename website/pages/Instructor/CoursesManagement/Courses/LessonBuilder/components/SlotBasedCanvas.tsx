@@ -7,17 +7,19 @@
 import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import type { LessonVersion, LessonLayout, LessonBlock } from '../../../../../../mock-db';
+import type { LessonContent } from '../../../../../../types/course-data.types';
+import type { Layout } from '../../../../../../utils/lesson-builder';
+import type { LessonBlock } from '../../../../../../types/course-data.types';
 import { SortableBlock } from './SortableBlock';
-import { Layout, Columns } from 'lucide-react';
+import { Layout as LayoutIcon, Columns } from 'lucide-react';
 
 interface SlotBasedCanvasProps {
-    lessonVersion: LessonVersion;
-    layout: LessonLayout | null;
+    lessonVersion: any;
+    layout: Layout | null;
     blocks: LessonBlock[];
     selectedBlockId: number | null;
     onSelectBlock: (id: number) => void;
-    onSelectLesson: () => void; // NEW: for lesson settings
+    onSelectLesson: (lesson: any) => void;
     onUpdateBlock: (id: number, updates: Partial<LessonBlock>) => void;
     onDeleteBlock: (id: number) => void;
     isPreviewMode: boolean;
@@ -39,7 +41,7 @@ export const SlotBasedCanvas: React.FC<SlotBasedCanvasProps> = ({
         return (
             <div className="h-full flex items-center justify-center text-slate-400">
                 <div className="text-center">
-                    <Layout size={48} className="mx-auto mb-4 opacity-50" />
+                    <LayoutIcon size={48} className="mx-auto mb-4 opacity-50" />
                     <p>{!lessonVersion ? 'No lesson selected' : 'No layout configured'}</p>
                 </div>
             </div>

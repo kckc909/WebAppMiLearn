@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Trash2, ShoppingCart as CartIcon, ArrowRight, Loader2, Star, Clock, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCart } from '../../../contexts/CartContext';
+import { getStorageUrl } from '../../../utils/storageUrl';
 
 const StudentCart: React.FC = () => {
     const navigate = useNavigate();
@@ -109,9 +110,12 @@ const StudentCart: React.FC = () => {
                                 <div className="flex gap-4">
                                     {/* Thumbnail */}
                                     <img
-                                        src={item.thumbnail}
+                                        src={getStorageUrl(item.thumbnail) || '/placeholder-course.svg'}
                                         alt={item.title}
                                         className="w-40 h-24 object-cover rounded-lg flex-shrink-0"
+                                        onError={(e) => {
+                                            (e.target as HTMLImageElement).src = '/placeholder-course.svg';
+                                        }}
                                     />
 
                                     {/* Info */}

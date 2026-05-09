@@ -1,11 +1,39 @@
-﻿import { useState } from "react";
+﻿import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import CourseProgressCard from "./CourseProgressCard";
+import CourseProgressCard from "./components/CourseProgressCard";
 import { EnrolledCourse } from "../../../types/types";
-import { useMyEnrollments } from '../../../hooks/useApi';
+import { enrollmentsApi } from '../../../api/enrollments.api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { BookOpen, Loader2 } from "lucide-react";
-import { ErrorState } from '../../../components/DataStates';
+import { ErrorState } from '../../../components/data_screen/DataStates';
+import { LoadingSpinner } from "@/components/common";
+
+// Custom hook for my enrollments
+const useMyEnrollments = (studentId: number) => {
+    const [data, setData] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const refetch = async () => {
+        try {
+            setLoading(true);
+            const response = await enrollmentsApi.getMyEnrollments(studentId);
+            setData(response);
+            setError(null);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch enrollments');
+            setData(null);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        refetch();
+    }, [studentId]);
+
+    return { data, loading, error, refetch };
+};
 
 export default function Student_Courses() {
     const [filter, setFilter] = useState<'all' | 'learning' | 'completed'>('all');
@@ -13,23 +41,7 @@ export default function Student_Courses() {
     const { user } = useAuth();
     const userId = user?.id || 7;
 
-    // 🐛 DEBUG: Log user info
-    console.log('=== MY COURSES DEBUG ===');
-    console.log('User from AuthContext:', user);
-    console.log('User ID:', userId);
-    console.log('sessionStorage Account:', sessionStorage.getItem('Account'));
-
     const { data: enrollments, loading, error, refetch } = useMyEnrollments(userId);
-
-    // 🐛 DEBUG: Log API response
-    console.log('Enrollments data:', enrollments);
-    console.log('Enrollments type:', typeof enrollments);
-    console.log('Enrollments is array?:', Array.isArray(enrollments));
-    console.log('Enrollments keys:', enrollments ? Object.keys(enrollments) : 'null');
-    console.log('Enrollments.data:', enrollments?.data);
-    console.log('Enrollments count:', Array.isArray(enrollments) ? enrollments.length : 0);
-    console.log('Loading:', loading);
-    console.log('Error:', error);
 
     // Đảm bảo enrollments luôn là array
     // Fix: Backend trả về { success: true, data: [...] } nên cần lấy .data
@@ -46,12 +58,7 @@ export default function Student_Courses() {
     });
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center py-20">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                <span className="ml-3 text-slate-500">Đang tải khóa học...</span>
-            </div>
-        );
+        return <LoadingSpinner message="Đang tải khóa học"/>
     }
 
     if (error) {

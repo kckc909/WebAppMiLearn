@@ -2,22 +2,15 @@
 const superadmin_routes = {
     base: 'superadmin/',
     dashboard: 'dashboard',
-    audit_logs: 'audit-logs',
-    system_settings: 'settings',
+    settings: 'settings',
     users_management: 'users-management',
+    audit_logs: 'audit-logs',
     login: `login`
 };
 
 // ------------------- Admin -------------------
 const admin_routes = {
     base: 'admin/',
-    // Classes Management
-    all_classes: 'classes',
-    classes_overview: 'classes/overview',
-    documents: 'classes/documents',
-    class_grades: 'classes/grades',
-    schedule: 'classes/schedule',
-    class_detail: (classId: string | number) => `classes/${classId}`,
 
     // Courses Management
     all_courses: 'courses',
@@ -25,6 +18,7 @@ const admin_routes = {
     certificates: 'courses-management/certificates',
     courses_overview: 'courses-overview',
     course_grades: 'courses-management/grades',
+    category_management: 'category-management',
     course_detail: (courseId: string | number) => `courses/${courseId}`,
     lesson_preview: (courseId: string | number, lessonId: string | number) => `courses/${courseId}/lesson/${lessonId}`,
 
@@ -101,22 +95,6 @@ const instructor_routes = {
     course_analytics: (courseId: string | number) => `courses/${courseId}/analytics`,
     course_settings: (courseId: string | number) => `courses/${courseId}/settings`,
 
-    // ---------------- CLASSES MANAGEMENT ----------------
-    classes_overview: `classes/overview`,
-    class_list: `classes/all`,
-
-    schedule: `classes/schedule`,
-
-    class_detail: (classId: string | number) => `classes/${classId}`,
-    class_live: (classId: string | number) => `classes/${classId}/live`,
-    class_activity: (classId: string | number) => `classes/${classId}/activity`,
-    class_attendance: (classId: string | number) => `classes/${classId}/attendance`,
-    class_assignments: (classId: string | number) => `classes/${classId}/assignments`,
-    class_materials: (classId: string | number) => `classes/${classId}/materials`,
-    class_grades: (classId: string | number) => `classes/${classId}/grades`,
-    class_members: (classId: string | number) => `classes/${classId}/members`,
-    class_settings: (classId: string | number) => `classes/${classId}/settings`,
-
     // ---------------- OTHER ----------------
     document_library: `document-library`,
     notification: `notification`,
@@ -132,11 +110,7 @@ const instructor_routes = {
 const student_routes = {
     home: '/',
     dashboard: 'dashboard',
-
-    // Classes
-    my_classes: 'classes',
-    class_detail: (classId: string | number) => `classes/${classId}`,
-
+    
     // Courses
     courses: 'courses',
     my_courses: 'courses/my',
@@ -148,10 +122,16 @@ const student_routes = {
     payment_history: 'payment-history',
 
     certificates: 'certificates',
-    schedule: 'schedule',
     profile: 'profile',
     stats: 'stats',
+    analytics: 'analytics',
     settings: 'settings',
+    notifications: 'notifications',
+
+    // Gamification
+    leaderboard: 'leaderboard',
+    achievements: 'achievements',
+    gamification_demo: 'gamification-demo',
 
     // Info / Auth
     about: 'about',

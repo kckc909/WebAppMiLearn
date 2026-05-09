@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { Lock, Mail, Bell, Globe, Eye, EyeOff, Trash2, Shield, Moon, Sun, Type, AlertTriangle } from 'lucide-react';
-import { accService } from '../../../API';
+import { accountsApi } from '../../../api/accounts.api';
 import { useAuth } from '../../../contexts/AuthContext';
 
 const StudentSettings: React.FC = () => {
@@ -94,7 +94,7 @@ const StudentSettings: React.FC = () => {
 
         try {
             // Call API to change password
-            const response = await accService.changePassword(user.id, {
+            const response = await accountsApi.changePassword(user.id, {
                 old_password: trimmedCurrentPassword,
                 new_password: trimmedNewPassword,
             });
@@ -115,7 +115,6 @@ const StudentSettings: React.FC = () => {
     const handleDeleteAccount = () => {
         if (window.confirm('Bạn có chắc chắn muốn xóa tài khoản? Hành động này không thể hoàn tác!')) {
             // TODO: Call API to delete account
-            console.log('Deleting account...');
         }
     };
 

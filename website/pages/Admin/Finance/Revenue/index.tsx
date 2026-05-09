@@ -1,7 +1,56 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { DollarSign, TrendingUp, Calendar, Download } from 'lucide-react';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { useRevenue, useCategoryRevenue } from '../../../../hooks/useRevenue';
+// Custom hooks for revenue
+const useRevenue = (timeRange: string) => {
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchRevenue = async () => {
+            try {
+                // Mock revenue data for now - will be replaced with real API
+                const mockData = {
+                    total: 0,
+                    growth: 0,
+                    chartData: []
+                };
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch revenue');
+                setLoading(false);
+            }
+        };
+        fetchRevenue();
+    }, [timeRange]);
+
+    return { data, loading, error };
+};
+
+const useCategoryRevenue = (timeRange: string) => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchCategoryRevenue = async () => {
+            try {
+                // Mock category revenue data for now
+                const mockData = [];
+                setData(mockData);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch category revenue');
+                setLoading(false);
+            }
+        };
+        fetchCategoryRevenue();
+    }, [timeRange]);
+
+    return { data, loading, error };
+};
 
 const AdminRevenue: React.FC = () => {
     const [timeRange, setTimeRange] = useState<'day' | 'week' | 'month' | 'year'>('month');
@@ -25,7 +74,7 @@ const AdminRevenue: React.FC = () => {
     }
 
     // Calculate totals from data
-    const totalRevenue = revenueData.reduce((sum, d) => sum + (d.revenue || 0), 0);
+    const totalRevenue = revenueData?.chartData?.reduce((sum, d) => sum + (d.revenue || 0), 0) || 0;
 
     return (
         <div className="space-y-6">
@@ -96,7 +145,7 @@ const AdminRevenue: React.FC = () => {
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                 <h2 className="text-xl font-bold mb-6">Biểu đồ doanh thu</h2>
                 <ResponsiveContainer width="100%" height={350}>
-                    <LineChart data={revenueData}>
+                    <LineChart data={revenueData?.chartData || []}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="month" stroke="#64748b" />
                         <YAxis stroke="#64748b" />
@@ -136,7 +185,7 @@ const AdminRevenue: React.FC = () => {
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                 <h2 className="text-xl font-bold mb-6">So sánh doanh thu khóa học vs lớp học</h2>
                 <ResponsiveContainer width="100%" height={300}>
-                    <BarChart data={revenueData}>
+                    <BarChart data={revenueData?.chartData || []}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="month" stroke="#64748b" />
                         <YAxis stroke="#64748b" />

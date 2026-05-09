@@ -1,7 +1,4 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { useMyEnrollments, useMyCertificates } from '../../../hooks/useApi';
-import { useAuth } from '../../../contexts/AuthContext';
 import {
     BookOpen,
     PlayCircle,
@@ -13,10 +10,66 @@ import {
     ChevronRight,
     Flame,
     Star,
-    Loader2
+    Loader2,
+    Users
 } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
+import { getStorageUrl } from '@/utils/storageUrl';
+import { enrollmentsApi } from '../../../api/enrollments.api';
+import { useAuth } from '../../../contexts/AuthContext';
 import { student_routes } from '../../page_routes';
-import { ErrorState } from '../../../components/DataStates';
+import { ErrorState } from '../../../components/data_screen/DataStates';
+import { XPProgressBar } from '../../../components/gamification/XPProgressBar';
+import { LevelBadge } from '../../../components/gamification/LevelBadge';
+import { DailyGoals } from '../../../components/gamification/DailyGoals';
+import { useUserXP } from '../../../hooks/useGamification';
+
+// Custom hooks
+const useMyEnrollments = (studentId: number) => {
+    const [enrollments, setEnrollments] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchEnrollments = async () => {
+        try {
+            const response = await enrollmentsApi.getMyEnrollments(studentId);
+            setEnrollments(response.data || []);
+            setLoading(false);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch enrollments');
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchEnrollments();
+    }, [studentId]);
+
+    return { data: enrollments, loading, error, refetch: fetchEnrollments };
+};
+
+const useMyCertificates = (studentId: number) => {
+    const [certificates, setCertificates] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchCertificates = async () => {
+            try {
+                // Mock certificates for now - will be replaced with real API
+                const mockCertificates = [];
+                setCertificates(mockCertificates);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch certificates');
+                setLoading(false);
+            }
+        };
+        fetchCertificates();
+    }, [studentId]);
+
+    return { data: certificates, loading, error };
+};
 
 const StudentDashboard: React.FC = () => {
     const { user } = useAuth();
@@ -25,6 +78,9 @@ const StudentDashboard: React.FC = () => {
     // Fetch real data from API
     const { data: enrollments, loading: enrollmentsLoading, error: enrollmentsError, refetch: refetchEnrollments } = useMyEnrollments(userId);
     const { data: certificates, loading: certificatesLoading } = useMyCertificates(userId);
+    
+    // Fetch XP data from backend API
+    const { xpData, loading: xpLoading, error: xpError } = useUserXP();
 
     // Đảm bảo data luôn là array
     const enrollmentList = Array.isArray(enrollments) ? enrollments : [];
@@ -56,7 +112,7 @@ const StudentDashboard: React.FC = () => {
         .slice(0, 4);
 
     // Loading state
-    const isLoading = enrollmentsLoading;
+    const isLoading = enrollmentsLoading || xpLoading;
 
     if (isLoading) {
         return (
@@ -77,7 +133,7 @@ const StudentDashboard: React.FC = () => {
 
     return (
         <div className="max-w-7xl mx-auto space-y-8">
-            {/* Welcome Header with Gradient */}
+            {/* Welcome Header with Gradient + XP Progress */}
             <div className="bg-gradient-to-r from-primary via-blue-600 to-indigo-600 rounded-2xl p-8 text-white shadow-xl relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2"></div>
                 <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/5 rounded-full translate-y-1/2 -translate-x-1/2"></div>
@@ -85,20 +141,34 @@ const StudentDashboard: React.FC = () => {
                 <div className="relative z-10">
                     <div className="flex items-center gap-4 mb-4">
                         <img
-                            src={user?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || 'default'}`}
+                            src={getStorageUrl(user?.avatar_url) || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || 'default'}`}
                             alt="Avatar"
                             className="w-16 h-16 rounded-full border-4 border-white/30"
+                            onError={(e) => {
+                                (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || 'default'}`;
+                            }}
                         />
-                        <div>
+                        <div className="flex-1">
                             <p className="text-blue-100 text-sm">Xin chào,</p>
-                            <h1 className="text-3xl font-bold">{user?.full_name || 'Học viên'}</h1>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-3xl font-bold">{user?.full_name || 'Học viên'}</h1>
+                                <LevelBadge size="md" useRealData={true} />
+                            </div>
                         </div>
                     </div>
-                    <p className="text-blue-100 max-w-xl">
+                    <p className="text-blue-100 max-w-xl mb-4">
                         {inProgressCourses > 0
                             ? `Bạn đang học ${inProgressCourses} khóa học. Tiếp tục hành trình học tập của bạn ngay!`
                             : 'Chào mừng bạn đến với MiLearn! Bắt đầu khám phá các khóa học ngay hôm nay.'}
                     </p>
+                    
+                    {/* XP Progress Bar */}
+                    <div className="max-w-2xl">
+                        <XPProgressBar
+                            showLabel={true}
+                            useRealData={true}
+                        />
+                    </div>
                 </div>
             </div>
 
@@ -199,7 +269,7 @@ const StudentDashboard: React.FC = () => {
                                         <div key={enrollment.id} className="p-6 hover:bg-slate-50 transition-colors group">
                                             <div className="flex gap-4">
                                                 <img
-                                                    src={course.thumbnail_url || course.thumbnail || 'https://via.placeholder.com/120x80?text=Course'}
+                                                    src={getStorageUrl(course.thumbnail_url || course.thumbnail) || 'https://via.placeholder.com/120x80?text=Course'}
                                                     alt={course.title}
                                                     className="w-32 h-20 object-cover rounded-lg flex-shrink-0"
                                                 />
@@ -259,6 +329,19 @@ const StudentDashboard: React.FC = () => {
 
                 {/* Sidebar - Takes 1 column */}
                 <div className="space-y-6">
+                    {/* Daily Goals Widget */}
+                    <DailyGoals
+                        useRealData={true}
+                        onGoalClick={(goal) => {
+                            // Navigate to relevant page based on goal type
+                            if (goal.type === 'LESSON_COMPLETION' || goal.type === 'COMPLETE_LESSONS') {
+                                window.location.href = `/${student_routes.my_courses}`;
+                            } else if (goal.type === 'QUIZ_COMPLETION' || goal.type === 'COMPLETE_QUIZZES') {
+                                window.location.href = `/${student_routes.my_courses}`;
+                            }
+                        }}
+                    />
+
                     {/* Learning Streak / Motivation */}
                     <div className="bg-gradient-to-br from-orange-500 to-red-500 rounded-xl p-6 text-white shadow-lg">
                         <div className="flex items-center gap-3 mb-4">

@@ -8,7 +8,28 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: '0.0.0.0',
-      // Note: Vite automatically handles SPA routing - no historyApiFallback needed
+      allowedHosts: [
+        'ride-shortage-tackle.ngrok-free.dev',
+        '.ngrok-free.dev',
+      ],
+      // proxy: {
+      //   '/api': {
+      //     target: 'http://localhost:4000/api',
+      //     changeOrigin: true,
+      //     secure: false,
+      //     rewrite: (path) => path.replace(/^\/api/, '')
+      //   },
+      //   '/files': {
+      //     target: 'http://localhost:5000',
+      //     changeOrigin: true,
+      //     secure: false,
+      //   },
+      //   '/upload': {
+      //     target: 'http://localhost:5000',
+      //     changeOrigin: true,
+      //     secure: false,
+      //   }
+      // },
     },
     plugins: [react()],
     define: {

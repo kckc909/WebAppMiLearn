@@ -12,6 +12,8 @@ import { useEffect } from 'react';
 import SuperAdminRoutes from './pages/SuperAdmin/_route';
 import { AuthProvider } from './contexts/AuthContext';
 import { CartProvider } from './contexts/CartContext';
+import { GamificationProvider } from './contexts/GamificationContext';
+import { AIChatProvider } from './contexts/AIChatContext';
 setupIonicReact();
 
 // Create a client for react-query
@@ -41,19 +43,23 @@ const App = () => {
 				<ErrorBoundery>
 					<AuthProvider>
 						<CartProvider>
-							<BrowserRouter>
-								<ScrollToTop />
-								<Routes>
-									<Route path="/superadmin/*" element={<SuperAdminRoutes />} />
+							<GamificationProvider>
+								<AIChatProvider>
+									<BrowserRouter>
+										<ScrollToTop />
+										<Routes>
+											<Route path="/superadmin/*" element={<SuperAdminRoutes />} />
 
-									<Route path="/admin/*" element={<AdminRoutes />} />
+											<Route path="/admin/*" element={<AdminRoutes />} />
 
-									<Route path="/instructor/*" element={<InstructorRoutes />} />
+											<Route path="/instructor/*" element={<InstructorRoutes />} />
 
-									<Route path="/*" element={<StudentRoutes />} />
+											<Route path="/*" element={<StudentRoutes />} />
 
-								</Routes>
-							</BrowserRouter>
+										</Routes>
+									</BrowserRouter>
+								</AIChatProvider>
+							</GamificationProvider>
 						</CartProvider>
 					</AuthProvider>
 				</ErrorBoundery>

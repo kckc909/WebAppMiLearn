@@ -1,20 +1,21 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
-    Users, Star, Clock, BookOpen, DollarSign, ArrowLeft,
-    CheckCircle, XCircle, AlertCircle, Loader2, Play, FileText,
-    ChevronDown, ChevronRight, Video, Code, Image as ImageIcon,
-    Eye
+    ArrowLeft, Users, BookOpen, Star, CheckCircle, XCircle, AlertCircle,
+    Play, ChevronDown, ChevronRight, Eye, DollarSign
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { DbCoursesApi } from '../../../../../API/implementations/db/DbCoursesApi';
-import { CourseStatusBadge } from '../../../../../components/CourseStatusBadge';
-import axiosInstance from '../../../../../API/api';
+import { getStorageUrl } from '@/utils/storageUrl';
+import { coursesApi } from '../../../../../api/courses.api';
+import { CourseStatusBadge } from '../../../../../components/course/CourseStatusBadge';
 import { admin_routes } from '../../../../page_routes';
+import { useAuth } from '../../../../../contexts/AuthContext';
+import { LoadingSpinner, ErrorMessage } from '../../../../../components/common';
 
 const AdminCourseDetail: React.FC = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [course, setCourse] = useState<any>(null);
     const [sections, setSections] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -23,31 +24,47 @@ const AdminCourseDetail: React.FC = () => {
     const [rejectReason, setRejectReason] = useState('');
     const [expandedSections, setExpandedSections] = useState<number[]>([]);
 
-    const coursesApi = new DbCoursesApi();
-
     useEffect(() => {
         fetchCourseData();
     }, [id]);
 
     const fetchCourseData = async () => {
+        console.log('[CourseDetail] fetchCourseData called for course ID:', id);
         setLoading(true);
         try {
+            console.log('[CourseDetail] Fetching course and sections...');
             const [courseRes, sectionsRes] = await Promise.all([
                 coursesApi.getById(Number(id)),
                 coursesApi.getSections(Number(id))
             ]);
 
+            console.log('[CourseDetail] Course response:', JSON.stringify(courseRes, null, 2));
+            console.log('[CourseDetail] Sections response:', JSON.stringify(sectionsRes, null, 2));
+
             if (courseRes.success) {
+                console.log('[CourseDetail] Course data:', courseRes.data);
                 setCourse(courseRes.data);
+            } else {
+                console.error('[CourseDetail] Failed to fetch course:', courseRes.error);
             }
+
             if (sectionsRes.success) {
+                console.log('[CourseDetail] Sections data:', sectionsRes.data);
                 setSections(sectionsRes.data || []);
                 // Auto expand first section
                 if (sectionsRes.data?.length > 0) {
                     setExpandedSections([sectionsRes.data[0].id]);
                 }
+            } else {
+                console.error('[CourseDetail] Failed to fetch sections:', sectionsRes.error);
             }
         } catch (error: any) {
+            console.error('[CourseDetail] Fetch error:', error);
+            console.error('[CourseDetail] Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
             toast.error('Không thể tải thông tin khóa học');
         } finally {
             setLoading(false);
@@ -55,24 +72,35 @@ const AdminCourseDetail: React.FC = () => {
     };
 
     const handleApprove = async () => {
-        const accountData = sessionStorage.getItem('Account');
-        if (!accountData) {
+        console.log('[CourseDetail] handleApprove called for course ID:', id);
+        console.log('[CourseDetail] Current user from context:', user);
+
+        if (!user || !user.id) {
             toast.error('Vui lòng đăng nhập');
             return;
         }
 
-        const account = JSON.parse(accountData);
         setIsProcessing(true);
 
         try {
-            const response = await coursesApi.approveCourse(Number(id), account.id);
+            console.log('[CourseDetail] Calling approveCourse API with:', { courseId: id, adminId: user.id });
+            const response = await coursesApi.approveCourse(Number(id), user.id);
+            console.log('[CourseDetail] Approve response:', JSON.stringify(response, null, 2));
+
             if (response.success) {
                 toast.success('Đã duyệt khóa học thành công!');
                 fetchCourseData();
             } else {
-                toast.error(response.message || 'Không thể duyệt khóa học');
+                console.error('[CourseDetail] Approve failed:', response.error || response.message);
+                toast.error(response.error || response.message || 'Không thể duyệt khóa học');
             }
         } catch (error: any) {
+            console.error('[CourseDetail] Approve error:', error);
+            console.error('[CourseDetail] Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
             toast.error(error.message || 'Có lỗi xảy ra');
         } finally {
             setIsProcessing(false);
@@ -85,26 +113,41 @@ const AdminCourseDetail: React.FC = () => {
             return;
         }
 
-        const accountData = sessionStorage.getItem('Account');
-        if (!accountData) {
+        console.log('[CourseDetail] handleReject called');
+        console.log('[CourseDetail] Current user from context:', user);
+
+        if (!user || !user.id) {
             toast.error('Vui lòng đăng nhập');
             return;
         }
 
-        const account = JSON.parse(accountData);
         setIsProcessing(true);
 
         try {
-            const response = await coursesApi.rejectCourse(Number(id), account.id, rejectReason);
+            console.log('[CourseDetail] Calling rejectCourse API with:', {
+                courseId: id,
+                adminId: user.id,
+                reason: rejectReason
+            });
+            const response = await coursesApi.rejectCourse(Number(id), user.id, rejectReason);
+            console.log('[CourseDetail] Reject response:', JSON.stringify(response, null, 2));
+
             if (response.success) {
                 toast.success('Đã từ chối khóa học');
                 setShowRejectDialog(false);
                 setRejectReason('');
                 fetchCourseData();
             } else {
-                toast.error(response.message || 'Không thể từ chối khóa học');
+                console.error('[CourseDetail] Reject failed:', response.error || response.message);
+                toast.error(response.error || response.message || 'Không thể từ chối khóa học');
             }
         } catch (error: any) {
+            console.error('[CourseDetail] Reject error:', error);
+            console.error('[CourseDetail] Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
             toast.error(error.message || 'Có lỗi xảy ra');
         } finally {
             setIsProcessing(false);
@@ -129,21 +172,15 @@ const AdminCourseDetail: React.FC = () => {
     };
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
-        );
+        return <LoadingSpinner message="Đang tải thông tin khóa học..." />;
     }
 
     if (!course) {
         return (
-            <div className="text-center py-12">
-                <p className="text-slate-600">Không tìm thấy khóa học</p>
-                <Link to="/admin/courses" className="text-primary hover:underline mt-2 inline-block">
-                    Quay lại danh sách
-                </Link>
-            </div>
+            <ErrorMessage
+                message="Không tìm thấy khóa học"
+                onRetry={() => navigate('/admin/courses-management/approval')}
+            />
         );
     }
 
@@ -164,8 +201,8 @@ const AdminCourseDetail: React.FC = () => {
                         <CourseStatusBadge status={course.status} />
                     </div>
                     <p className="text-slate-600 mt-1">
-                        Giảng viên: {course.accounts?.full_name || 'N/A'} •
-                        Danh mục: {course.course_categories?.name || 'N/A'}
+                        Giảng viên: {course.instructor?.full_name || course.accounts?.full_name || 'N/A'} •
+                        Danh mục: {course.category?.name || course.course_categories?.name || 'N/A'}
                     </p>
                 </div>
 
@@ -209,7 +246,7 @@ const AdminCourseDetail: React.FC = () => {
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 {course.thumbnail_url && (
                     <img
-                        src={course.thumbnail_url}
+                        src={getStorageUrl(course.thumbnail_url)}
                         alt={course.title}
                         className="w-full h-64 object-cover"
                     />
@@ -285,7 +322,7 @@ const AdminCourseDetail: React.FC = () => {
                         <div>
                             <p className="text-sm text-slate-600">Bài học</p>
                             <p className="text-2xl font-bold text-purple-600 mt-1">
-                                {course.total_lessons || sections.reduce((acc, s) => acc + (s.course_lessons?.length || 0), 0)}
+                                {course.total_lessons || sections.reduce((acc, s) => acc + (s.lessons?.length || 0), 0)}
                             </p>
                             <p className="text-xs text-slate-500 mt-1">{sections.length} sections</p>
                         </div>
@@ -347,7 +384,7 @@ const AdminCourseDetail: React.FC = () => {
             {/* Course Content - Curriculum */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                 <h2 className="text-lg font-bold text-secondary mb-4">
-                    Nội dung khóa học ({sections.length} sections, {sections.reduce((acc, s) => acc + (s.course_lessons?.length || 0), 0)} bài học)
+                    Nội dung khóa học ({sections.length} sections, {sections.reduce((acc, s) => acc + (s.lessons?.length || 0), 0)} bài học)
                 </h2>
 
                 <div className="space-y-2">
@@ -366,13 +403,13 @@ const AdminCourseDetail: React.FC = () => {
                                     <span className="font-medium text-secondary">{section.title}</span>
                                 </div>
                                 <span className="text-sm text-slate-500">
-                                    {section.course_lessons?.length || 0} bài học
+                                    {section.lessons?.length || 0} bài học
                                 </span>
                             </button>
 
-                            {expandedSections.includes(section.id) && section.course_lessons && (
+                            {expandedSections.includes(section.id) && section.lessons && (
                                 <div className="divide-y divide-slate-100">
-                                    {section.course_lessons.map((lesson: any) => (
+                                    {section.lessons.map((lesson: any) => (
                                         <button
                                             key={lesson.id}
                                             onClick={() => viewLesson(lesson)}
@@ -381,15 +418,13 @@ const AdminCourseDetail: React.FC = () => {
                                             <div className="flex items-center gap-3">
                                                 <Play className="w-4 h-4 text-slate-400" />
                                                 <span className="text-sm text-slate-700">{lesson.title}</span>
-                                                {lesson.is_preview && (
+                                                {lesson.allow_preview && (
                                                     <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded">
                                                         Preview
                                                     </span>
                                                 )}
                                             </div>
-                                            <span className="text-xs text-slate-500">
-                                                {lesson.duration ? `${Math.floor(lesson.duration / 60)}:${String(lesson.duration % 60).padStart(2, '0')}` : '--:--'}
-                                            </span>
+                                            <Eye className="w-4 h-4 text-slate-400" />
                                         </button>
                                     ))}
                                 </div>
@@ -450,10 +485,7 @@ const AdminCourseDetail: React.FC = () => {
                                     className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
                                 >
                                     {isProcessing ? (
-                                        <>
-                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                            Đang xử lý...
-                                        </>
+                                        <LoadingSpinner />
                                     ) : (
                                         <>
                                             <XCircle className="w-4 h-4" />

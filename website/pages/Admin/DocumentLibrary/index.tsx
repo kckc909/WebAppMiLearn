@@ -1,6 +1,30 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Upload, File, Folder, Search, Grid, List, Download, Trash2, Share2, MoreVertical, FolderPlus, Settings } from 'lucide-react';
-import { useDocumentLibrary } from '../../../hooks/useDocumentLibrary';
+// Custom hook for document library
+const useDocumentLibrary = (options?: any) => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const refetch = async () => {
+        try {
+            setLoading(true);
+            // Mock data for now - will be replaced with real API
+            const mockFiles = [];
+            setData(mockFiles);
+            setLoading(false);
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch documents');
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        refetch();
+    }, []);
+
+    return { data, loading, error, refetch };
+};
 
 const AdminDocumentLibrary: React.FC = () => {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');

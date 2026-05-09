@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 
 import {
     ChevronDown,
@@ -25,9 +25,11 @@ import {
 } from "lucide-react";
 
 
-
 import { NavLink, useLocation } from 'react-router-dom';
 import { instructor_routes } from '../page_routes';
+import { coursesApi } from '../../api/courses.api';
+import { useAuth } from '../../contexts/AuthContext';
+import { useSelectedCourse } from '../../hooks/useSelectedCourse';
 
 interface SidebarProps {
     isOpen: boolean;
@@ -43,18 +45,21 @@ interface DynamicMenuConfig {
     };
 }
 
-// Settings key in localStorage
+// LOCAL STORAGE KEYS
 const SIDEBAR_SETTINGS_KEY = 'instructor_sidebar_settings';
 const PINNED_MENUS_KEY = 'instructor_pinned_menus';
 const SIDEBAR_COLLAPSED_KEY = 'instructor_sidebar_collapsed';
 
 interface SidebarSettings {
-    keepMenuExpanded: boolean; // Giữ menu mở rộng khi navigate
+    keepMenuExpanded: boolean;
 }
 
 interface PinnedMenus {
-    courses?: string; // courseId
-    classes?: string; // classId
+    courses?: string;
+    classes?: string;
+    lessons?: string;
+    assessments?: string;
+    assignments?: string;
 }
 
 /* ================================
@@ -80,7 +85,7 @@ const defaultMenuItems = [
                 name: 'Khóa học của tôi',
                 icon: <BookText />,
                 path: '/' + instructor_routes.base + instructor_routes.courses_list,
-                dynamicKey: 'courses' // Key để map với dynamic menu
+                dynamicKey: 'courses'
             },
             {
                 name: 'Tạo khóa học',
@@ -89,34 +94,15 @@ const defaultMenuItems = [
             }
         ],
     },
-
-    {
-        name: 'Quản lý lớp học',
-        icon: <Users />,
-        subItems: [
-            {
-                name: 'Tổng quan lớp học',
-                icon: <FileChartPie />,
-                path: '/' + instructor_routes.base + instructor_routes.classes_overview
-            },
-            {
-                name: 'Lớp học của tôi',
-                icon: <BookText />,
-                path: '/' + instructor_routes.base + instructor_routes.class_list,
-                dynamicKey: 'classes' // Key để map với dynamic menu
-            },
-            {
-                name: 'Lịch dạy',
-                icon: <Calendar />,
-                path: '/' + instructor_routes.base + instructor_routes.schedule
-            }
-        ],
-    },
-
     {
         name: 'Thư viện tài liệu',
         icon: <FileText />,
         path: '/' + instructor_routes.base + instructor_routes.document_library
+    },
+    {
+        name: 'Báo cáo',
+        icon: <FileChartPie />,
+        path: '/' + instructor_routes.base + instructor_routes.analytics
     },
     {
         name: 'Thông báo',
@@ -169,58 +155,6 @@ const dynamicMenuConfig: DynamicMenuConfig = {
                 path: '/' + instructor_routes.base + instructor_routes.course_settings(courseId)
             }
         ]
-    },
-
-    // Class dynamic menu
-    classes: {
-        urlPattern: /\/instructor\/classes\/(\d+)/,
-        getMenuItems: (classId: string) => [
-            {
-                name: 'Tổng quan',
-                icon: <FileChartPie />,
-                path: '/' + instructor_routes.base + instructor_routes.class_detail(classId)
-            },
-            {
-                name: 'Phiên trực tiếp',
-                icon: <Video />,
-                path: '/' + instructor_routes.base + instructor_routes.class_live(classId)
-            },
-            {
-                name: 'Hoạt động',
-                icon: <Activity />,
-                path: '/' + instructor_routes.base + instructor_routes.class_activity(classId)
-            },
-            {
-                name: 'Điểm danh',
-                icon: <Calendar />,
-                path: '/' + instructor_routes.base + instructor_routes.class_attendance(classId)
-            },
-            {
-                name: 'Bài tập',
-                icon: <ClipboardList />,
-                path: '/' + instructor_routes.base + instructor_routes.class_assignments(classId)
-            },
-            {
-                name: 'Tài liệu',
-                icon: <FolderOpen />,
-                path: '/' + instructor_routes.base + instructor_routes.class_materials(classId)
-            },
-            {
-                name: 'Điểm số',
-                icon: <BadgeCheck />,
-                path: '/' + instructor_routes.base + instructor_routes.class_grades(classId)
-            },
-            {
-                name: 'Thành viên',
-                icon: <Users />,
-                path: '/' + instructor_routes.base + instructor_routes.class_members(classId)
-            },
-            {
-                name: 'Cài đặt',
-                icon: <Settings />,
-                path: '/' + instructor_routes.base + instructor_routes.class_settings(classId)
-            }
-        ]
     }
 };
 
@@ -230,8 +164,8 @@ const dynamicMenuConfig: DynamicMenuConfig = {
 const InstructorSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen, isCollapsed, setIsCollapsed }) => {
     const location = useLocation();
     const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+    const { selectedCourseId, selectCourse, clearSelectedCourse, hasSelectedCourse } = useSelectedCourse();
 
-    // Load settings from localStorage
     const [settings, setSettings] = useState<SidebarSettings>(() => {
         try {
             const saved = localStorage.getItem(SIDEBAR_SETTINGS_KEY);
@@ -241,7 +175,6 @@ const InstructorSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen, isCollap
         }
     });
 
-    // Load pinned menus from localStorage
     const [pinnedMenus, setPinnedMenus] = useState<PinnedMenus>(() => {
         try {
             const saved = localStorage.getItem(PINNED_MENUS_KEY);
@@ -251,7 +184,6 @@ const InstructorSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen, isCollap
         }
     });
 
-    // Detect active dynamic menus from URL
     const getActiveDynamicMenus = (): { [key: string]: string } => {
         const result: { [key: string]: string } = {};
         Object.entries(dynamicMenuConfig).forEach(([key, config]) => {
@@ -265,15 +197,13 @@ const InstructorSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen, isCollap
 
     const urlActiveDynamic = getActiveDynamicMenus();
 
-    // Combine URL active + pinned menus (if setting enabled)
-    const activeDynamicMenus: { [key: string]: string } = settings.keepMenuExpanded
-        ? { ...pinnedMenus, ...urlActiveDynamic }
-        : urlActiveDynamic;
+    const activeDynamicMenus: { [key: string]: string } = {
+        ...(hasSelectedCourse ? { courses: selectedCourseId!.toString() } : {}),
+        ...(settings.keepMenuExpanded ? { ...pinnedMenus, ...urlActiveDynamic } : urlActiveDynamic)
+    };
 
-    // Track items that user manually unpinned (reset on page reload or toggle setting)
     const [manuallyUnpinned, setManuallyUnpinned] = useState<Set<string>>(new Set());
 
-    // When URL changes to a course/class detail, save to pinned (unless manually unpinned)
     useEffect(() => {
         if (settings.keepMenuExpanded) {
             const currentActive = getActiveDynamicMenus();
@@ -291,18 +221,16 @@ const InstructorSidebar: React.FC<SidebarProps> = ({ isOpen, setIsOpen, isCollap
         }
     }, [location.pathname, settings.keepMenuExpanded]);
 
-    // Auto open dropdown ONLY when URL is on a detail page (not based on pinned)
+    // Auto open dropdown when URL is on a specific course detail page OR when course is selected
     useEffect(() => {
-        // Only check current URL, not pinned menus
+        // Check current URL
         const currentUrlActive = getActiveDynamicMenus();
 
-        if (currentUrlActive.courses) {
+        // Open dropdown when user is on a specific course page OR when course is selected
+        if (currentUrlActive.courses || hasSelectedCourse) {
             setOpenDropdown('Quản lý khóa học');
-        } else if (currentUrlActive.classes) {
-            setOpenDropdown('Quản lý lớp học');
         }
-        // Don't force open when navigating to other pages - let user control dropdown
-    }, [location.pathname]);
+    }, [location.pathname, hasSelectedCourse]);
 
     // Save settings to localStorage
     const updateSettings = (newSettings: Partial<SidebarSettings>) => {

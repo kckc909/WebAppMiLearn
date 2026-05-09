@@ -13,7 +13,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 // Create necessary directories
-createDirectories();
+createDirectories(); 
 
 // Middleware
 app.use(cors());

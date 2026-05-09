@@ -7,7 +7,8 @@ import React, { useRef, useEffect } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Trash2, Type, Video, Image as ImageIcon, Code, FileText, CheckSquare, Activity, Globe, HelpCircle, UploadCloud } from 'lucide-react';
-import type { LessonBlock, BlockType } from '../../../../../../mock-db';
+import type { LessonBlock } from '../../../../../../types/course-data.types';
+import { type BlockType } from '../../../../../../utils/lesson-builder';
 
 interface SortableBlockProps {
     block: LessonBlock;

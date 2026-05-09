@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useCallback } from 'react';
+﻿import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     BookOpen,
@@ -10,19 +10,53 @@ import {
     X,
     Menu,
     Loader2,
-    AlertCircle
+    AlertCircle,
+    Zap
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { student_routes } from '../../../page_routes';
-import ContentTab from './Tabs/ContentTab';
-import CurriculumTab from './Tabs/CurriculumTab';
-import ReviewsTab from './Tabs/ReviewsTab';
-import DiscussionsTab from './Tabs/DiscussionsTab';
-import CertificateDialog from '../../../../components/CertificateDialog';
-import { useCourseSections, useCourse, useCourseReviews } from '../../../../hooks/useApi';
-import { useLessonContent } from '../../../../hooks/useLessonContent';
-import { useCourseQA } from '../../../../hooks/useCourseQA';
-import { ErrorState, LoadingState } from '../../../../components/DataStates';
+import ContentTab from './components/ContentTab';
+import ReviewsTab from './components/ReviewsTab';
+import DiscussionsTab from './components/DiscussionsTab';
+import CertificateDialog from '@/components/modals/CertificateDialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { CourseCurriculum } from '@/components/course/CourseCurriculum';
+import { gamificationApi } from '@/api/gamification.api';
+import { useGamificationNotifications } from '@/contexts/GamificationContext';
+import LessonTypeIndicator, { LessonType } from '@/components/lesson/LessonTypeIndicator';
+import { checkCompletionRequirement, getNavigationToast } from '@/utils/lessonNavigation';
+import { ErrorState, LoadingState } from '@/components/data_screen/DataStates';
+import { EnrollmentDialog } from '../CourseDetail/components/EnrollmentDialog';
+
+// Import hooks
+import { useCourse, useCourseSections, useCourseReviews } from '@/hooks/useCourse';
+import { useLesson } from '@/hooks/useLessons';
+import { useCheckEnrollment, useMarkLessonComplete, useEnroll } from '@/hooks/useEnrollments';
+import { useCart } from '@/contexts/CartContext';
+
+// Custom hook for QA/Discussions (mock for now)
+const useCourseQA = (courseId: number, lessonId?: number) => {
+    const [qaData, setQaData] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchQA = async () => {
+            try {
+                // Mock QA data for now - will be replaced with real API
+                const mockQA = [];
+                setQaData(mockQA);
+                setIsLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch QA data');
+                setIsLoading(false);
+            }
+        };
+        fetchQA();
+    }, [courseId, lessonId]);
+
+    return { qaData, isLoading, error };
+};
 
 type Tab = 'content' | 'curriculum' | 'reviews' | 'discussions';
 
@@ -47,38 +81,52 @@ interface FlatLesson {
 const LessonPage: React.FC = () => {
     const { courseId, lessonId } = useParams();
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const { showXPNotification, showAchievementUnlock, showLevelUp } = useGamificationNotifications();
+    const { addItem: addToCart } = useCart();
     const [activeTab, setActiveTab] = useState<Tab>('content');
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [isMarkingComplete, setIsMarkingComplete] = useState(false);
     const [completedLessons, setCompletedLessons] = useState<Set<number>>(new Set());
     const [showCertificateDialog, setShowCertificateDialog] = useState(false);
     const [earnedCertificate, setEarnedCertificate] = useState<any>(null);
+    const [showEnrollmentDialog, setShowEnrollmentDialog] = useState(false);
+
+    // Parse IDs
+    const parsedCourseId = parseInt(courseId || '0');
+    const parsedLessonId = parseInt(lessonId || '0');
+
+    // Fetch data using hooks
+    const { data: courseData, loading: courseLoading, error: courseError } = useCourse(parsedCourseId);
+    const { data: sectionsData, loading: sectionsLoading, error: sectionsError } = useCourseSections(parsedCourseId);
+    const { data: reviewsData, loading: reviewsLoading } = useCourseReviews(parsedCourseId);
+    const { data: lessonContentData, isLoading: lessonContentLoading } = useLesson(parsedLessonId);
+    const { qaData, isLoading: qaLoading } = useCourseQA(parsedCourseId, parsedLessonId);
+
+    // Check enrollment status
+    const { data: enrollmentData, isLoading: isCheckingEnrollment } = useCheckEnrollment(parsedCourseId, user?.id);
+    
+    // Mark lesson complete mutation
+    const markLessonCompleteMutation = useMarkLessonComplete();
+    
+    // Enroll mutation
+    const enrollMutation = useEnroll();
 
     // Authorization states
-    const [isCheckingAccess, setIsCheckingAccess] = useState(true);
     const [hasAccess, setHasAccess] = useState(false);
     const [accessDeniedReason, setAccessDeniedReason] = useState<string>('');
     const [isTrialAccess, setIsTrialAccess] = useState(false);
 
-    // Fetch real data using hooks
-    const { data: sectionsData, loading: sectionsLoading, error: sectionsError } = useCourseSections(parseInt(courseId || '0'));
-    const { data: courseData, loading: courseLoading } = useCourse(parseInt(courseId || '0'));
-    const { data: reviewsData, loading: reviewsLoading } = useCourseReviews(parseInt(courseId || '0'));
+    // Enrollment status (derived from enrollment check)
+    const isEnrolled = enrollmentData?.is_enrolled || false;
 
-    // Get discussions from useCourseQA hook
-    const { data: qaData, isLoading: qaLoading } = useCourseQA(parseInt(courseId || '0'), lessonId ? parseInt(lessonId) : undefined);
-
-    // Fetch actual lesson content with blocks
-    const { data: lessonContentData, isLoading: lessonContentLoading } = useLessonContent(parseInt(lessonId || '0'));
-
-    // Find current lesson from sections
+    // Find current lesson from sections (MUST BE BEFORE lessonType)
     const currentLesson = useMemo(() => {
         if (!sectionsData || !lessonId) return null;
 
         for (const section of sectionsData) {
-            // Backend có thể trả về lessons hoặc course_lessons
-            const lessons = section.lessons || section.course_lessons || [];
-            const lesson = lessons.find((l: any) => l.id === parseInt(lessonId));
+            // Backend trả về lessons
+            const lessons = section.lessons || [];
+            const lesson = lessons.find((l: any) => l.id === parsedLessonId);
             if (lesson) {
                 return {
                     ...lesson,
@@ -88,70 +136,58 @@ const LessonPage: React.FC = () => {
             }
         }
         return null;
-    }, [sectionsData, lessonId]);
+    }, [sectionsData, lessonId, parsedLessonId]);
 
-    // Check access authorization
-    React.useEffect(() => {
-        const checkAccess = async () => {
-            if (!courseData || !currentLesson) {
-                return; // Wait for data to load
-            }
+    // Detect lesson type from lesson data (default to THEORY)
+    const lessonType: LessonType = useMemo(() => {
+        // Check if lesson has lesson_type field from API
+        if (currentLesson?.lesson_type) {
+            return currentLesson.lesson_type as LessonType;
+        }
+        // Check from lessonContentData
+        if (lessonContentData?.lesson_type) {
+            return lessonContentData.lesson_type as LessonType;
+        }
+        // Default to THEORY
+        return 'THEORY';
+    }, [currentLesson, lessonContentData]);
 
-            setIsCheckingAccess(true);
-
-            // 1. Check if user is logged in
-            const accountData = sessionStorage.getItem('Account');
-            const account = accountData ? JSON.parse(accountData) : null;
-
-            // 2. If logged in, check enrollment
-            if (account) {
-                try {
-                    const API_BASE_URL = (import.meta as any).env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-
-                    const enrollmentResponse = await fetch(
-                        `${API_BASE_URL}/enrollments/check?course_id=${courseId}&user_id=${account.id}`,
-                        {
-                            headers: {
-                                'x-user-id': account.id.toString()
-                            }
-                        }
-                    );
-
-                    if (enrollmentResponse.ok) {
-                        const enrollmentData = await enrollmentResponse.json();
-
-                        if (enrollmentData.is_enrolled) {
-                            // User is enrolled - full access
-                            setHasAccess(true);
-                            setIsTrialAccess(false);
-                            setIsCheckingAccess(false);
-                            return;
-                        }
-                    }
-                } catch (error) {
-                    console.error('Error checking enrollment:', error);
-                }
-            }
-
-            // 3. Check for preview access (works for both logged in and guest users)
-            // Course must allow_preview AND lesson must be is_preview
-            if (courseData.allow_preview && currentLesson.is_preview) {
-                // Allow preview access
-                setHasAccess(true);
-                setIsTrialAccess(true);
-                setAccessDeniedReason('');
-                setIsCheckingAccess(false);
-                return;
-            }
-
-            // 4. Access denied - need login or enrollment
-            setHasAccess(false);
-            setAccessDeniedReason(account ? 'enrollment_required' : 'login_required');
-            setIsCheckingAccess(false);
+    // Get lesson config for completion requirements
+    const lessonConfig = useMemo(() => {
+        const config = lessonContentData?.lesson_config || (currentLesson as any)?.lesson_config || {};
+        return {
+            lessonType,
+            practiceConfig: config.practice,
+            examConfig: config.exam,
         };
+    }, [lessonType, lessonContentData, currentLesson]);
 
-        checkAccess();
-    }, [courseData, currentLesson, courseId]);
+    // Check access authorization based on enrollment data
+    React.useEffect(() => {
+        if (!courseData || !currentLesson || isCheckingEnrollment) {
+            return;
+        }
+
+        // 1. Check if user is enrolled (from hook)
+        if (isEnrolled) {
+            setHasAccess(true);
+            setIsTrialAccess(false);
+            setAccessDeniedReason('');
+            return;
+        }
+
+        // 2. Check for preview access (works for both logged in and guest users)
+        if (courseData.allow_preview && currentLesson.allow_preview) {
+            setHasAccess(true);
+            setIsTrialAccess(true);
+            setAccessDeniedReason('');
+            return;
+        }
+
+        // 3. Access denied - need login or enrollment
+        setHasAccess(false);
+        setAccessDeniedReason(user?.id ? 'enrollment_required' : 'login_required');
+    }, [courseData, currentLesson, isCheckingEnrollment, isEnrolled, user?.id]);
 
     // Fallback content if no blocks
     const fallbackContent = currentLesson ? `
@@ -193,12 +229,12 @@ const LessonPage: React.FC = () => {
         const lessons: FlatLesson[] = [];
 
         for (const section of sectionsData) {
-            // Backend có thể trả về lessons hoặc course_lessons
-            const sectionLessons = section.lessons || section.course_lessons || [];
+            // Backend trả về lessons
+            const sectionLessons = section.lessons || [];
 
             for (const lesson of sectionLessons) {
                 // Check if lesson is completed (from API or local state)
-                const isLessonCompleted = lesson.isCompleted || completedLessons.has(lesson.id);
+                const isLessonCompleted = (lesson as any).isCompleted || completedLessons.has(lesson.id);
 
                 // First lesson is always unlocked, others are locked if previous is not completed
                 const previousLessons = lessons.filter(l => l.globalIndex < globalIndex);
@@ -207,9 +243,9 @@ const LessonPage: React.FC = () => {
                 lessons.push({
                     id: lesson.id,
                     title: lesson.title,
-                    duration: lesson.duration || 0,
+                    duration: (lesson as any).duration || 0,
                     isCompleted: isLessonCompleted,
-                    isLocked: lesson.isLocked !== undefined ? lesson.isLocked : isLocked,
+                    isLocked: (lesson as any).isLocked !== undefined ? (lesson as any).isLocked : isLocked,
                     sectionId: section.id,
                     sectionTitle: section.title,
                     orderIndex: lesson.order_index,
@@ -226,8 +262,8 @@ const LessonPage: React.FC = () => {
         if (!sectionsData || flatLessons.length === 0) return sectionsData || [];
 
         return sectionsData.map((section: any) => {
-            // Backend có thể trả về lessons hoặc course_lessons
-            const sectionLessons = section.lessons || section.course_lessons || [];
+            // Backend trả về lessons
+            const sectionLessons = section.lessons || [];
 
             return {
                 ...section,
@@ -237,12 +273,12 @@ const LessonPage: React.FC = () => {
                         ...lesson,
                         isCompleted: flatLesson?.isCompleted || false,
                         isLocked: flatLesson?.isLocked || false,
-                        isCurrent: lesson.id === parseInt(lessonId || '0')
+                        isCurrent: lesson.id === parsedLessonId
                     };
                 })
             };
         });
-    }, [sectionsData, flatLessons, lessonId]);
+    }, [sectionsData, flatLessons, parsedLessonId]);
 
     // Find current lesson index in flat list
     const currentLessonIndex = useMemo(() => {
@@ -253,6 +289,18 @@ const LessonPage: React.FC = () => {
     const previousLesson = currentLessonIndex > 0 ? flatLessons[currentLessonIndex - 1] : null;
     const nextLesson = currentLessonIndex < flatLessons.length - 1 ? flatLessons[currentLessonIndex + 1] : null;
     const currentFlatLesson = flatLessons[currentLessonIndex];
+
+    // Calculate completion requirement based on lesson type (MUST BE AFTER currentFlatLesson)
+    const completionRequirement = useMemo(() => {
+        // User activity data (mock for now - will be from API)
+        const userActivity = {
+            isCompleted: currentFlatLesson?.isCompleted || false,
+            testResults: [], // Will be populated from API for PRACTICE
+            examScore: 0, // Will be populated from API for EXAM
+        };
+
+        return checkCompletionRequirement(lessonConfig, userActivity);
+    }, [lessonConfig, currentFlatLesson]);
 
     // Navigate to previous lesson
     const handlePreviousLesson = useCallback(() => {
@@ -270,61 +318,77 @@ const LessonPage: React.FC = () => {
             return;
         }
 
-        // Check if current lesson is completed
-        if (currentFlatLesson && !currentFlatLesson.isCompleted) {
-            toast.error(
-                <div className="flex items-start gap-2">
-                    <AlertCircle className="w-5 h-5 text-orange-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                        <p className="font-semibold">Chưa hoàn thành bài học</p>
-                        <p className="text-sm text-gray-600">Vui lòng hoàn thành bài học hiện tại trước khi chuyển sang bài tiếp theo.</p>
-                    </div>
-                </div>,
-                { duration: 4000 }
-            );
-            return;
-        }
-
-        // If on preview access, check if next lesson is also a preview lesson
+        // If trial access, allow navigation without completion check
         if (isTrialAccess) {
             // Find next lesson data from sectionsData
             const nextLessonData = sectionsData?.flatMap((s: any) => {
-                const lessons = s.lessons || s.course_lessons || [];
+                const lessons = s.lessons || [];
                 return lessons;
             }).find((l: any) => l.id === nextLesson.id);
 
-            if (nextLessonData && !nextLessonData.is_preview) {
-                // Next lesson is not preview, show enrollment prompt
-                toast.error(
-                    <div className="flex items-start gap-2">
-                        <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                        <div>
-                            <p className="font-semibold">Cần đăng ký để học tiếp</p>
-                            <p className="text-sm text-gray-600">Bài học tiếp theo không phải bài học xem trước. Vui lòng đăng ký khóa học để tiếp tục.</p>
-                        </div>
-                    </div>,
-                    { duration: 5000 }
-                );
-
-                // Navigate to course detail for enrollment
-                setTimeout(() => {
-                    navigate('/' + student_routes.course_detail(courseId!));
-                }, 2000);
+            if (nextLessonData && !nextLessonData.allow_preview) {
+                // Next lesson is not preview, show enrollment dialog
+                setShowEnrollmentDialog(true);
                 return;
             }
+
+            // Allow navigation for trial access
+            navigate('/' + student_routes.lesson(courseId!, nextLesson.id));
+            return;
+        }
+
+        // For enrolled users, check completion requirement
+        if (!completionRequirement.canProceed) {
+            const toastData = getNavigationToast(
+                lessonType,
+                false,
+                {
+                    score: completionRequirement.progress,
+                    minScore: lessonConfig.examConfig?.minimumScore || 70,
+                }
+            );
+
+            if (toastData.type === 'error') {
+                toast.error(toastData.message, { duration: 4000 });
+            } else if (toastData.type === 'warning') {
+                toast(toastData.message, { 
+                    icon: '⚠️',
+                    duration: 4000 
+                });
+            }
+            return;
         }
 
         navigate('/' + student_routes.lesson(courseId!, nextLesson.id));
-    }, [nextLesson, currentFlatLesson, courseId, navigate, isTrialAccess, sectionsData]);
+    }, [nextLesson, completionRequirement, lessonType, lessonConfig, courseId, navigate, isTrialAccess, sectionsData]);
 
     // Handle lesson click from curriculum
     const handleLessonClick = useCallback((targetLessonId: number) => {
         const targetLesson = flatLessons.find(l => l.id === targetLessonId);
         if (!targetLesson) return;
 
-        // If lesson is locked, show notification
+        // If trial access, check if lesson is preview
+        if (isTrialAccess) {
+            // Find lesson data from sectionsData
+            const lessonData = sectionsData?.flatMap((s: any) => {
+                const lessons = s.lessons || [];
+                return lessons;
+            }).find((l: any) => l.id === targetLessonId);
+
+            if (lessonData && !lessonData.allow_preview) {
+                // Lesson is not preview, show enrollment dialog
+                setShowEnrollmentDialog(true);
+                return;
+            }
+
+            // Allow navigation for preview lessons
+            setActiveTab('content'); // Switch to content tab
+            navigate('/' + student_routes.lesson(courseId!, targetLessonId));
+            return;
+        }
+
+        // For enrolled users, check if lesson is locked
         if (targetLesson.isLocked) {
-            // Find the previous lesson that needs to be completed
             const targetIndex = flatLessons.findIndex(l => l.id === targetLessonId);
             const previousUncompletedLesson = flatLessons.slice(0, targetIndex).reverse().find(l => !l.isCompleted);
 
@@ -347,52 +411,72 @@ const LessonPage: React.FC = () => {
 
         // Navigate to the lesson
         navigate('/' + student_routes.lesson(courseId!, targetLessonId));
-    }, [flatLessons, courseId, navigate]);
+    }, [flatLessons, courseId, navigate, isTrialAccess, sectionsData]);
 
     // Handle marking lesson as complete
     const handleMarkComplete = useCallback(async () => {
-        const currentLessonId = parseInt(lessonId || '0');
-        if (!currentLessonId || currentFlatLesson?.isCompleted) return;
-
-        setIsMarkingComplete(true);
+        if (!parsedLessonId || currentFlatLesson?.isCompleted || !user?.id) return;
 
         try {
-            // Get user info
-            const accountData = sessionStorage.getItem('Account');
-            const account = accountData ? JSON.parse(accountData) : null;
+            const result = await markLessonCompleteMutation.mutateAsync({
+                lessonId: parsedLessonId,
+                userId: user.id,
+                courseId: parsedCourseId
+            });
 
-            if (!account) {
-                toast.error('Vui lòng đăng nhập lại');
-                setIsMarkingComplete(false);
+            if (!result.success) {
+                toast.error(result.error || 'Có lỗi xảy ra khi đánh dấu hoàn thành bài học');
                 return;
             }
 
-            const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-
-            // Call API to mark lesson complete
-            const response = await fetch(`${API_BASE_URL}/enrollments/lessons/${currentLessonId}/complete`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-user-id': account.id.toString()
-                },
-                body: JSON.stringify({ is_completed: true })
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to mark lesson complete');
-            }
-
-            const result = await response.json();
+            const data = result.data;
 
             // Update local state
-            setCompletedLessons(prev => new Set([...prev, currentLessonId]));
-            setIsMarkingComplete(false);
+            setCompletedLessons(prev => new Set([...prev, parsedLessonId]));
+
+            // Award XP for completing lesson
+            if (user?.id) {
+                try {
+                    const xpResult = await gamificationApi.awardXP(user.id, {
+                        amount: 50, // Base XP for lesson completion
+                        source: 'lesson_complete',
+                        description: `Hoàn thành bài học: ${currentFlatLesson?.title || 'Bài học'}`,
+                        reference_id: parsedLessonId
+                    });
+
+                    if (xpResult) {
+                        // Show XP notification
+                        showXPNotification({
+                            xpAmount: 50,
+                            message: `Hoàn thành bài học: ${currentFlatLesson?.title || 'Bài học'}`
+                        });
+
+                        // Check if level up occurred
+                        if (xpResult.leveledUp) {
+                            showLevelUp({
+                                newLevel: xpResult.newLevel,
+                                levelTitle: xpResult.levelTitle || `Level ${xpResult.newLevel}`,
+                                unlockedFeatures: xpResult.unlockedFeatures || [],
+                                xpEarned: xpResult.bonusXP || 0
+                            });
+                        }
+                    }
+
+                    // TODO: Update daily goal progress when API is available
+                    // await gamificationApi.updateDailyGoalProgress(user.id, 'LESSON_COMPLETION', 1);
+
+                    // TODO: Check for achievement unlocks when API is available
+                    // const achievementCheck = await gamificationApi.achievements.checkAchievements(user.id, 'lesson_complete');
+                } catch (xpError) {
+                    // XP award failed, but don't block lesson completion
+                    console.error('Failed to award XP:', xpError);
+                }
+            }
 
             // Check if course is completed and certificate was issued
-            if (result.course_completed && result.certificate) {
+            if (data.course_completed && data.certificate) {
                 // Store certificate data
-                setEarnedCertificate(result.certificate);
+                setEarnedCertificate(data.certificate);
 
                 // Show certificate earned toast 🎓
                 toast.custom((t) => (
@@ -409,7 +493,7 @@ const LessonPage: React.FC = () => {
                                         Chúc mừng! Bạn đã hoàn thành khóa học!
                                     </p>
                                     <p className="mt-1 text-sm text-white/90">
-                                        Chứng chỉ đã được cấp với mã: <span className="font-mono font-bold">{result.certificate.certificate_code}</span>
+                                        Chứng chỉ đã được cấp với mã: <span className="font-mono font-bold">{data.certificate.certificate_code}</span>
                                     </p>
                                     <div className="mt-4 flex gap-2">
                                         <button
@@ -444,9 +528,9 @@ const LessonPage: React.FC = () => {
                                     ? `Bài tiếp theo: "${nextLesson.title}"`
                                     : 'Bạn đã hoàn thành tất cả bài học!'}
                             </p>
-                            {result.progress !== undefined && (
+                            {data.progress !== undefined && (
                                 <p className="text-xs text-gray-500 mt-1">
-                                    Tiến độ: {result.progress}% ({result.completed_lessons}/{result.total_lessons} bài)
+                                    Tiến độ: {data.progress}% ({data.completed_lessons}/{data.total_lessons} bài)
                                 </p>
                             )}
                         </div>
@@ -461,12 +545,10 @@ const LessonPage: React.FC = () => {
                     }, 1500);
                 }
             }
-        } catch (error) {
-            console.error('Error marking lesson complete:', error);
-            toast.error('Có lỗi xảy ra khi đánh dấu hoàn thành bài học');
-            setIsMarkingComplete(false);
+        } catch (error: any) {
+            toast.error(error.message || 'Có lỗi xảy ra khi đánh dấu hoàn thành bài học');
         }
-    }, [lessonId, currentFlatLesson, nextLesson, courseId, navigate]);
+    }, [parsedLessonId, currentFlatLesson, nextLesson, parsedCourseId, navigate, user, markLessonCompleteMutation, courseId]);
 
     const tabs: TabConfig[] = [
         { id: 'content', label: 'Nội dung', icon: <BookOpen className="w-5 h-5" /> },
@@ -479,8 +561,45 @@ const LessonPage: React.FC = () => {
         navigate('/' + student_routes.course_detail(courseId!));
     };
 
+    // Enrollment dialog handlers
+    const handleFreeEnroll = async () => {
+        if (!user?.id || !courseData) return;
+
+        try {
+            await enrollMutation.mutateAsync({
+                student_id: user.id,
+                course_id: parsedCourseId
+            });
+
+            toast.success('🎉 Đăng ký khóa học thành công!');
+            setShowEnrollmentDialog(false);
+            
+            // Reload page to update enrollment status
+            window.location.reload();
+        } catch (error: any) {
+            toast.error(error.message || 'Có lỗi xảy ra khi đăng ký khóa học');
+        }
+    };
+
+    const handleCheckout = () => {
+        setShowEnrollmentDialog(false);
+        navigate('/checkout', { state: { courses: [courseData] } });
+    };
+
+    const handleAddToCart = async () => {
+        if (!courseData) return;
+        
+        setShowEnrollmentDialog(false);
+        
+        const success = await addToCart(courseData.id);
+        
+        if (success) {
+            toast.success('Đã thêm vào giỏ hàng!');
+        }
+    };
+
     // Checking access state
-    if (isCheckingAccess) {
+    if (isCheckingEnrollment) {
         return <LoadingState message="Đang kiểm tra quyền truy cập..." />;
     }
 
@@ -587,25 +706,39 @@ const LessonPage: React.FC = () => {
             case 'content':
                 return (
                     <ContentTab
+                        lessonId={currentLesson?.id}
+                        userId={user?.id}
                         content={fallbackContent}
                         blocks={lessonContentData?.blocks || []}
-                        layoutType={lessonContentData?.layout_type || 'single'}
+                        layoutType={lessonContentData?.layout_preset || 'single'}
+                        lessonType={lessonType}
+                        lessonConfig={lessonContentData?.lesson_config || (currentLesson as any)?.lesson_config}
+                        completionRequirement={completionRequirement}
                         isCompleted={currentFlatLesson?.isCompleted}
-                        isMarkingComplete={isMarkingComplete}
-                        onMarkComplete={handleMarkComplete}
+                        isMarkingComplete={markLessonCompleteMutation.isPending}
+                        onMarkComplete={isTrialAccess ? undefined : handleMarkComplete}
+                        onContinue={handleNextLesson}
+                        enableTryRun={lessonConfig.lessonType === 'THEORY' && lessonContentData?.lesson_config?.theory?.enable_try_run}
+                        tryRunConfig={lessonContentData?.lesson_config?.theory?.enable_try_run ? {
+                            language: lessonContentData.lesson_config.theory.try_run_language || 'javascript',
+                            starterCode: lessonContentData.lesson_config.theory.try_run_starter_code || '// Write your code here\n'
+                        } : undefined}
                     />
                 );
             case 'curriculum':
                 return (
-                    <CurriculumTab
-                        sections={enrichedSections}
-                        courseId={courseId!}
-                        currentLessonId={parseInt(lessonId || '0')}
-                        onLessonClick={handleLessonClick}
-                    />
+                    <div className="max-w-6xl mx-auto p-6 lg:p-8 pb-20 lg:pb-8">
+                        <CourseCurriculum
+                            sections={sectionsData || []}
+                            courseId={parseInt(courseId || '0')}
+                            isEnrolled={isEnrolled}
+                            currentLessonId={parseInt(lessonId || '0')}
+                            onLessonClick={handleLessonClick}
+                        />
+                    </div>
                 );
             case 'reviews':
-                return <ReviewsTab reviews={reviewsData || []} />;
+                return <ReviewsTab reviews={reviewsData as any || []} />;
             case 'discussions':
                 return <DiscussionsTab discussions={discussions} />;
             default:
@@ -628,7 +761,10 @@ const LessonPage: React.FC = () => {
 
                         <div className="min-w-0 flex-1">
                             <p className="text-xs text-slate-500 truncate">{courseData?.title || 'Đang tải...'}</p>
-                            <h1 className="text-sm font-bold text-secondary truncate">{currentLesson?.title || 'Bài học'}</h1>
+                            <div className="flex items-center gap-2">
+                                <h1 className="text-sm font-bold text-secondary truncate">{currentLesson?.title || 'Bài học'}</h1>
+                                <LessonTypeIndicator type={lessonType} showLabel={false} />
+                            </div>
                         </div>
 
                         <button
@@ -786,6 +922,23 @@ const LessonPage: React.FC = () => {
                         issued_at: earnedCertificate.issued_at,
                         certificate_code: earnedCertificate.certificate_code || ''
                     }}
+                />
+            )}
+
+            {/* Enrollment Dialog */}
+            {courseData && (
+                <EnrollmentDialog
+                    course={{
+                        ...courseData,
+                        thumbnail: courseData.thumbnail_url,
+                        instructor: courseData.users_courses_instructor_idTousers
+                    } as any}
+                    isOpen={showEnrollmentDialog}
+                    onClose={() => setShowEnrollmentDialog(false)}
+                    onCheckout={handleCheckout}
+                    onAddToCart={handleAddToCart}
+                    onFreeEnroll={handleFreeEnroll}
+                    isEnrolling={enrollMutation.isPending}
                 />
             )}
         </div>

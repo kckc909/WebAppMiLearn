@@ -6,36 +6,36 @@
 import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Type, Video, Image, FileText, Code, CheckSquare, Activity, Globe, HelpCircle, UploadCloud } from 'lucide-react';
-import type { BlockType } from '../../../../../../mock-db';
+import { BLOCK_TYPES, type BlockType } from '../../../../../../utils/lesson-builder';
 
-const BLOCK_TYPES: Array<{
+const BLOCK_CONFIGS: Array<{
     type: BlockType;
     label: string;
     icon: React.ReactNode;
     description: string;
 }> = [
-        { type: 'text', label: 'Rich Text', icon: <Type size={18} />, description: 'Formatted text content' },
-        { type: 'video', label: 'Video', icon: <Video size={18} />, description: 'YouTube, Vimeo, or upload' },
-        { type: 'image', label: 'Image', icon: <Image size={18} />, description: 'Upload or embed image' },
-        { type: 'quiz', label: 'Quiz', icon: <CheckSquare size={18} />, description: 'Multiple choice or text input' },
-        { type: 'ide', label: 'Code Editor', icon: <Code size={18} />, description: 'Interactive code block' },
-        { type: 'document', label: 'Document', icon: <FileText size={18} />, description: 'PDF or presentation' },
-        { type: 'practice', label: 'Practice', icon: <Activity size={18} />, description: 'Coding exercise' },
-        { type: 'embed', label: 'Embed', icon: <Globe size={18} />, description: 'External content' },
-        { type: 'question-slot', label: 'Question Slot', icon: <HelpCircle size={18} />, description: 'Link to question bank' },
-        { type: 'smart-file', label: 'Smart Upload', icon: <UploadCloud size={18} />, description: 'Auto-detect file type' },
+        { type: BLOCK_TYPES.TEXT, label: 'Rich Text', icon: <Type size={18} />, description: 'Formatted text content' },
+        { type: BLOCK_TYPES.VIDEO, label: 'Video', icon: <Video size={18} />, description: 'YouTube, Vimeo, or upload' },
+        { type: BLOCK_TYPES.IMAGE, label: 'Image', icon: <Image size={18} />, description: 'Upload or embed image' },
+        { type: BLOCK_TYPES.QUIZ, label: 'Quiz', icon: <CheckSquare size={18} />, description: 'Multiple choice or text input' },
+        { type: BLOCK_TYPES.CODE, label: 'Code Editor', icon: <Code size={18} />, description: 'Interactive code block' },
+        { type: BLOCK_TYPES.PARAGRAPH, label: 'Document', icon: <FileText size={18} />, description: 'PDF or presentation' },
+        { type: BLOCK_TYPES.PRACTICE, label: 'Practice', icon: <Activity size={18} />, description: 'Coding exercise' },
+        { type: BLOCK_TYPES.EMBED, label: 'Embed', icon: <Globe size={18} />, description: 'External content' },
+        { type: BLOCK_TYPES.BUTTON, label: 'Question Slot', icon: <HelpCircle size={18} />, description: 'Link to question bank' },
+        { type: BLOCK_TYPES.DIVIDER, label: 'Smart Upload', icon: <UploadCloud size={18} />, description: 'Auto-detect file type' },
     ];
 
 export const BlockToolbar: React.FC = () => {
     return (
         <div className="p-4">
             <div className="mb-4">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Content Blocks</h3>
-                <p className="text-xs text-slate-400">Drag to add to lesson</p>
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Khối nội dung</h3>
+                <p className="text-xs text-slate-400">Kéo các khối nội dung vào bố cục</p>
             </div>
 
             <div className="space-y-2">
-                {BLOCK_TYPES.map(blockType => (
+                {BLOCK_CONFIGS.map(blockType => (
                     <DraggableBlockItem key={blockType.type} {...blockType} />
                 ))}
             </div>

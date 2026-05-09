@@ -1,23 +1,47 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Search, Eye, Mail } from 'lucide-react';
-import { useAccounts } from '../../../hooks/useAccounts';
+import { accountsApi } from '../../../api/accounts.api';
+import { LoadingSpinner, ErrorMessage } from '../../../components/common';
+
+const useAccounts = () => {
+    const [accounts, setAccounts] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchAccounts = async () => {
+            setLoading(true);
+            try {
+                const response = await accountsApi.getAll({ role: 2 });
+                setAccounts(response.data);
+            } catch (error) {
+                setError(error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchAccounts();
+    }, []);
+
+    return { accounts, loading, error };
+};
 
 const AdminInstructorManagement: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
 
     // Use accounts hook with role filter (2 = Instructor)
-    const { accounts: instructors, loading, error } = useAccounts({ role: 2 });
+    const { accounts: instructors, loading, error } = useAccounts();
 
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
     };
 
     if (loading) {
-        return <div className="flex items-center justify-center h-64">�ang t?i...</div>;
+        return <LoadingSpinner message="Đang tải danh sách giảng viên..." />;
     }
 
     if (error) {
-        return <div className="text-red-500">L?i: {error}</div>;
+        return <ErrorMessage message={error} />;
     }
 
     const filteredInstructors = instructors.filter(i =>

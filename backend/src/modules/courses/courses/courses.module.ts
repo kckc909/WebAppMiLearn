@@ -1,9 +1,13 @@
-import { Module } from "@nestjs/common";
-import { Courses_Controller } from "./courses.controller.js";
-import { Courses_Service } from "./courses.service.js";
+import { Module } from '@nestjs/common';
+import { CoursesController } from './courses.controller.js';
+import { CoursesService } from './courses.service.js';
+import { PrismaService } from '../../../prisma.service.js';
+import { UploadModule } from '../../upload/upload.module.js';
 
 @Module({
-    controllers: [Courses_Controller],
-    providers: [Courses_Service]
+  imports: [UploadModule],
+  controllers: [CoursesController],
+  providers: [CoursesService, PrismaService],
+  exports: [CoursesService],
 })
-export class Courses_Module { }
+export class CoursesModule {}

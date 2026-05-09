@@ -10,7 +10,8 @@ import {
     Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight,
     Link, Quote
 } from 'lucide-react';
-import type { LessonBlock, BlockType } from '../../../../../../mock-db';
+import type { LessonBlock } from '../../../../../../types/course-data.types';
+import { type BlockType } from '../../../../../../types/lesson-builder';
 import { FileUploader } from './FileUploader';
 
 interface PropertyPanelProps {

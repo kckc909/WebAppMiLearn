@@ -5,58 +5,61 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, Settings, Hash, FileText, Trash2 } from 'lucide-react';
-
-interface Section {
-    id: string;
-    title: string;
-    lessons: Array<{
-        id: string;
-        title: string;
-        layout?: string;
-    }>;
-}
+import { useLessonBuilder } from '../../../../../../contexts/LessonBuilderContext';
 
 interface SectionSettingsPanelProps {
-    section: Section;
-    onUpdate: (updates: Partial<Section>) => void;
-    onDelete: () => void;
+    sectionId: string;
     onClose: () => void;
+    onDelete?: () => void; // Optional delete handler from parent
 }
 
 export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
-    section,
-    onUpdate,
-    onDelete,
-    onClose
+    sectionId,
+    onClose,
+    onDelete
 }) => {
+    // Get course data from context
+    const {
+        courseData,
+        updateSection
+    } = useLessonBuilder();
+
+    // Find the section from courseData
+    const section = courseData?.sections?.find(s => s.id === sectionId);
+
+    if (!section) {
+        return (
+            <div className="h-full flex items-center justify-center p-4">
+                <p className="text-slate-500 text-sm">Section not found</p>
+            </div>
+        );
+    }
+
     const [title, setTitle] = useState(section.title);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
     // Update local state when section changes
     useEffect(() => {
         setTitle(section.title);
     }, [section.id, section.title]);
 
-    // Debounced update to parent
+    // Debounced update to context
     useEffect(() => {
         const timer = setTimeout(() => {
             if (title !== section.title) {
-                onUpdate({ title });
+                updateSection(sectionId, { title });
             }
-        }, 300);
+        }, 500);
         return () => clearTimeout(timer);
-    }, [title, section.title, onUpdate]);
+    }, [title, section.title, sectionId, updateSection]);
 
     const handleTitleChange = (newTitle: string) => {
         setTitle(newTitle);
     };
 
     const handleDelete = () => {
-        if (showDeleteConfirm) {
+        // Always call parent's onDelete handler (which shows confirmation modal)
+        if (onDelete) {
             onDelete();
-        } else {
-            setShowDeleteConfirm(true);
-            setTimeout(() => setShowDeleteConfirm(false), 3000);
         }
     };
 
@@ -67,7 +70,7 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
                 <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                         <Settings size={18} className="text-slate-400" />
-                        <h3 className="font-bold text-slate-800">Section Settings</h3>
+                        <h3 className="font-bold text-slate-800">Cài đặt chương</h3>
                     </div>
                     <button
                         onClick={onClose}
@@ -77,7 +80,7 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
                     </button>
                 </div>
                 <p className="text-xs text-slate-500">
-                    Section ID: {section.id}
+                    ID: {section.id}
                 </p>
             </div>
 
@@ -86,7 +89,7 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
                 {/* Section Title */}
                 <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Section Title
+                        Tên chương
                     </label>
                     <input
                         type="text"
@@ -99,17 +102,9 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
                 {/* Section Info */}
                 <div className="space-y-3">
                     <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded border border-slate-200">
-                        <Hash size={16} className="text-slate-400" />
-                        <div className="flex-1">
-                            <span className="text-xs text-slate-500">Section ID</span>
-                            <p className="text-sm font-mono text-slate-700">{section.id}</p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded border border-slate-200">
                         <FileText size={16} className="text-slate-400" />
                         <div className="flex-1">
-                            <span className="text-xs text-slate-500">Total Lessons</span>
+                            <span className="text-xs text-slate-500">Tổng số bài học</span>
                             <p className="text-sm font-bold text-slate-700">{section.lessons.length}</p>
                         </div>
                     </div>
@@ -117,7 +112,7 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
 
                 {/* Lessons in Section */}
                 <div>
-                    <h4 className="text-sm font-bold text-slate-700 mb-3">Lessons in this Section</h4>
+                    <h4 className="text-sm font-bold text-slate-700 mb-3">Các bài học trong chương này</h4>
                     <div className="space-y-2">
                         {section.lessons.length > 0 ? (
                             section.lessons.map((lesson, index) => (
@@ -130,7 +125,7 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
                                 </div>
                             ))
                         ) : (
-                            <p className="text-sm text-slate-400 italic">No lessons in this section yet.</p>
+                            <p className="text-sm text-slate-400 italic">Chưa có bài học nào.</p>
                         )}
                     </div>
                 </div>
@@ -138,16 +133,15 @@ export const SectionSettingsPanel: React.FC<SectionSettingsPanelProps> = ({
 
             {/* Footer */}
             <div className="p-4 border-t border-slate-200 space-y-2">
-                <button
-                    onClick={handleDelete}
-                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg font-medium transition-all ${showDeleteConfirm
-                        ? 'bg-red-600 text-white hover:bg-red-700'
-                        : 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
-                        }`}
-                >
-                    <Trash2 size={16} />
-                    {showDeleteConfirm ? 'Click again to confirm' : 'Delete Section'}
-                </button>
+                {onDelete && (
+                    <button
+                        onClick={handleDelete}
+                        className="w-full flex items-center justify-center gap-2 py-2 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded-lg font-medium transition-all"
+                    >
+                        <Trash2 size={16} />
+                        Xóa chương
+                    </button>
+                )}
             </div>
         </div>
     );

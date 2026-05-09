@@ -1,73 +1,70 @@
-﻿import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Play, FileText, Video, Code, Image as ImageIcon,
     ChevronLeft, ChevronRight, Monitor, Type, HelpCircle, Minus,
-    List, Layers, CheckCircle, AlertCircle, Loader2, BookOpen
+    List, Layers, CheckCircle, AlertCircle, Loader2, BookOpen, ChevronDown
 } from 'lucide-react';
-import axiosInstance from '../../../../API/api';
+import { useCourse, useLessonsBySection } from '../../../../hooks';
+import { coursesApi } from '../../../../api/courses.api';
 import { admin_routes } from '../../../page_routes';
 
 const AdminLessonPreview: React.FC = () => {
     const { courseId, lessonId } = useParams();
     const navigate = useNavigate();
 
-    const [course, setCourse] = useState<any>(null);
-    const [sections, setSections] = useState<any[]>([]);
     const [selectedLesson, setSelectedLesson] = useState<any>(null);
     const [lessonContent, setLessonContent] = useState<any>(null);
-    const [loadingCourse, setLoadingCourse] = useState(true);
     const [loadingLesson, setLoadingLesson] = useState(true);
     const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [expandedSections, setExpandedSections] = useState<number[]>([]);
 
-    // Load course and sections
-    useEffect(() => {
-        const loadCourseData = async () => {
+    // Use hooks to fetch course and sections
+    const { data: courseResponse, isLoading: loadingCourse } = useCourse(Number(courseId));
+    const course = courseResponse?.data || courseResponse; 
+    
+    // Fetch sections with lessons
+    const [sections, setSections] = React.useState<any[]>([]);
+    const [loadingSections, setLoadingSections] = React.useState(true);
+
+    React.useEffect(() => {
+        const loadSections = async () => {
             if (!courseId) return;
-            setLoadingCourse(true);
+            setLoadingSections(true);
             try {
-                // Load course
-                const courseRes = await axiosInstance.get(`/courses/${courseId}`);
-                if (courseRes.data?.success) {
-                    setCourse(courseRes.data.data);
-                }
-
-                // Load sections with lessons
-                const sectionsRes = await axiosInstance.get(`/sections?course_id=${courseId}`);
-                if (sectionsRes.data?.success) {
-                    setSections(sectionsRes.data.data || []);
+                const response = await coursesApi.getSections(Number(courseId));
+                if (response.success) {
+                    setSections(response.data || []);
+                    // Auto expand all sections
+                    setExpandedSections((response.data || []).map((s: any) => s.id));
                 }
             } catch (error) {
-                console.error('Failed to load course:', error);
+                console.error('Failed to load sections:', error);
             } finally {
-                setLoadingCourse(false);
+                setLoadingSections(false);
             }
         };
-        loadCourseData();
+        loadSections();
     }, [courseId]);
 
     // Load lesson content
-    useEffect(() => {
+    React.useEffect(() => {
         const loadLesson = async () => {
             if (!lessonId) return;
             setLoadingLesson(true);
             try {
-                const response = await axiosInstance.get(`/lessons/${lessonId}`);
-                if (response.data?.success && response.data?.data) {
-                    const lessonData = response.data.data;
+                const response = await coursesApi.getLessonById(Number(lessonId));
+                if (response.success && response.data) {
+                    const lessonData = response.data;
                     setSelectedLesson(lessonData);
 
-                    const version = lessonData.lesson_versions?.[0];
-                    if (version) {
-                        setLessonContent({
-                            layout_type: version.layout_type,
-                            blocks: version.lesson_blocks || [],
-                            status: version.status,
-                            version: version.version
-                        });
-                    } else {
-                        setLessonContent({ layout_type: 'single', blocks: [] });
-                    }
+                    // New schema: blocks are stored directly in lesson
+                    setLessonContent({
+                        layout_type: lessonData.layout_preset || 'single',
+                        blocks: lessonData.blocks || [],
+                        status: lessonData.status || 'DRAFT',
+                        version: 1
+                    });
                 }
             } catch (error) {
                 console.error('Failed to load lesson:', error);
@@ -83,7 +80,8 @@ const AdminLessonPreview: React.FC = () => {
     const allLessons = useMemo(() => {
         const lessons: any[] = [];
         sections.forEach(section => {
-            section.course_lessons?.forEach((lesson: any) => {
+            const sectionLessons = section.lessons || [];
+            sectionLessons.forEach((lesson: any) => {
                 lessons.push({ ...lesson, sectionTitle: section.title });
             });
         });
@@ -107,6 +105,14 @@ const AdminLessonPreview: React.FC = () => {
             const nextLesson = allLessons[currentLessonIndex + 1];
             navigate(`/admin/${admin_routes.lesson_preview(courseId!, nextLesson.id)}`);
         }
+    };
+
+    const toggleSection = (sectionId: number) => {
+        setExpandedSections(prev =>
+            prev.includes(sectionId)
+                ? prev.filter(id => id !== sectionId)
+                : [...prev, sectionId]
+        );
     };
 
     const getBlockIcon = (type: string) => {
@@ -137,7 +143,7 @@ const AdminLessonPreview: React.FC = () => {
         return names[type?.toLowerCase()] || type || 'Block';
     };
 
-    if (loadingCourse) {
+    if (loadingCourse || loadingSections) {
         return (
             <div className="min-h-screen bg-slate-100 flex items-center justify-center">
                 <div className="text-center">
@@ -207,32 +213,42 @@ const AdminLessonPreview: React.FC = () => {
                     <div className="p-2">
                         {sections.map((section, sIndex) => (
                             <div key={section.id} className="mb-3">
-                                <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                                    Chương {sIndex + 1}: {section.title}
-                                </div>
-                                <div className="space-y-1">
-                                    {section.course_lessons?.map((lesson: any, lIndex: number) => (
-                                        <Link
-                                            key={lesson.id}
-                                            to={`/admin/${admin_routes.lesson_preview(courseId!, lesson.id)}`}
-                                            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all ${Number(lessonId) === lesson.id
-                                                    ? 'bg-gradient-to-r from-indigo-500/30 to-purple-500/30 text-white border border-indigo-500/50'
-                                                    : 'text-slate-300 hover:bg-slate-700/50 hover:text-white'
-                                                }`}
-                                        >
-                                            <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${Number(lessonId) === lesson.id
-                                                    ? 'bg-indigo-500 text-white'
-                                                    : 'bg-slate-700 text-slate-400'
-                                                }`}>
-                                                {lIndex + 1}
-                                            </div>
-                                            <span className="flex-1 text-sm truncate">{lesson.title}</span>
-                                            {Number(lessonId) === lesson.id && (
-                                                <Play className="w-4 h-4 text-indigo-400" />
-                                            )}
-                                        </Link>
-                                    ))}
-                                </div>
+                                <button
+                                    onClick={() => toggleSection(section.id)}
+                                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider hover:bg-slate-700/50 rounded-lg transition-colors"
+                                >
+                                    <span>{section.title}</span>
+                                    <ChevronDown
+                                        className={`w-4 h-4 transition-transform ${expandedSections.includes(section.id) ? 'rotate-180' : ''
+                                            }`}
+                                    />
+                                </button>
+
+                                {expandedSections.includes(section.id) && (
+                                    <div className="space-y-1 mt-1">
+                                        {(section.lessons || []).map((lesson: any, lIndex: number) => (
+                                            <Link
+                                                key={lesson.id}
+                                                to={`/admin/${admin_routes.lesson_preview(courseId!, lesson.id)}`}
+                                                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all ${Number(lessonId) === lesson.id
+                                                        ? 'bg-gradient-to-r from-indigo-500/30 to-purple-500/30 text-white border border-indigo-500/50'
+                                                        : 'text-slate-300 hover:bg-slate-700/50 hover:text-white'
+                                                    }`}
+                                            >
+                                                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${Number(lessonId) === lesson.id
+                                                        ? 'bg-indigo-500 text-white'
+                                                        : 'bg-slate-700 text-slate-400'
+                                                    }`}>
+                                                    {lIndex + 1}
+                                                </div>
+                                                <span className="flex-1 text-sm truncate">{lesson.title}</span>
+                                                {Number(lessonId) === lesson.id && (
+                                                    <Play className="w-4 h-4 text-indigo-400" />
+                                                )}
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>

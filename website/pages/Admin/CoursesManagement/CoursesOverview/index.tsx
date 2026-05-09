@@ -1,7 +1,31 @@
-﻿import React, { useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Users, DollarSign, TrendingUp, Star, Loader2 } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { useAllCourses } from '../../../../hooks/useApi';
+import { coursesApi } from '../../../../api/courses.api';
+import { LoadingSpinner } from '@/components/common';
+
+// Custom hook for all courses
+const useAllCourses = () => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        const fetchCourses = async () => {
+            try {
+                const response = await coursesApi.getAll();
+                setData(response.data || []);
+                setLoading(false);
+            } catch (err: any) {
+                setError(err.message || 'Failed to fetch courses');
+                setLoading(false);
+            }
+        };
+        fetchCourses();
+    }, []);
+
+    return { data, loading, error };
+};
 
 const AdminCoursesOverview: React.FC = () => {
     // Fetch real course data from API
@@ -104,12 +128,7 @@ const AdminCoursesOverview: React.FC = () => {
     };
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                <span className="ml-2 text-gray-600">Đang tải dữ liệu...</span>
-            </div>
-        );
+        return <LoadingSpinner />
     }
 
     if (error) {

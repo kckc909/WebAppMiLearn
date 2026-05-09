@@ -1,133 +1,168 @@
-import { IsInt, IsOptional, IsString, IsNotEmpty, IsEmail, IsUrl, IsDateString, IsNumber, IsPositive, Length, MinLength } from "class-validator";
-import * as typesCus from "../../../../types/types.cus.js";
+import { IsInt, IsString, IsOptional, IsBoolean, IsNumber, IsEnum, IsObject, Min } from 'class-validator';
 
-export type TCourses = typesCus.Course;
-
-export class CoursesCreateForm {
-    @IsOptional()
-    @IsInt()
-    id?: typesCus.ID;
-
-    @IsInt()
-    instructor_id!: number;
-
-    @IsOptional()
-    @IsInt()
-    category_id?: number | null;
-
-    @IsString()
-    @IsNotEmpty()
-    title!: string;
-
-    @IsOptional()
-    @IsString()
-    short_description?: string | null;
-
-    @IsOptional()
-    @IsString()
-    description?: string | null;
-
-    @IsOptional()
-    @IsString()
-    level?: string | null;
-
-    @IsOptional()
-    @IsString()
-    language?: string | null;
-
-    @IsOptional()
-    @IsNumber()
-    price?: number | null;
-
-    @IsOptional()
-    @IsNumber()
-    discount_price?: number | null;
-
-    @IsOptional()
-    @IsString()
-    thumbnail?: string | null;
-
-    @IsOptional()
-    @IsInt()
-    complete_at?: number | null;
-
-    @IsOptional()
-    @IsInt()
-    status?: number | null;
-
-    @IsOptional()
-    @IsDateString()
-    created_at?: typesCus.DateTimeString | null;
-
-    @IsOptional()
-    what_you_will_learn?: any;
-
-    @IsOptional()
-    requirements?: any;
-
-    @IsOptional()
-    target_audience?: any;
+enum CourseStatus {
+  DRAFT = 'DRAFT',
+  PENDING = 'PENDING',
+  PUBLISHED = 'PUBLISHED',
+  REJECTED = 'REJECTED',
+  ARCHIVED = 'ARCHIVED',
 }
 
-export class CoursesUpdateForm {
-    @IsInt()
-    @IsPositive()
-    id!: typesCus.ID;
+export class CreateCourseDto {
+  @IsInt({ message: 'instructor_id phải là số nguyên' })
+  instructor_id: number;
 
-    @IsOptional()
-    @IsInt()
-    instructor_id?: number;
+  @IsInt({ message: 'category_id phải là số nguyên' })
+  category_id: number;
 
-    @IsOptional()
-    @IsInt()
-    category_id?: number | null;
+  @IsString({ message: 'title phải là chuỗi' })
+  title: string;
 
-    @IsOptional()
-    @IsString()
-    title?: string;
+  @IsString({ message: 'slug phải là chuỗi' })
+  slug: string;
 
-    @IsOptional()
-    @IsString()
-    short_description?: string | null;
+  @IsString({ message: 'short_description phải là chuỗi' })
+  @IsOptional()
+  short_description?: string;
 
-    @IsOptional()
-    @IsString()
-    description?: string | null;
+  @IsString({ message: 'description phải là chuỗi' })
+  @IsOptional()
+  description?: string;
 
-    @IsOptional()
-    @IsString()
-    level?: string | null;
+  @IsString({ message: 'level phải là chuỗi' })
+  @IsOptional()
+  level?: string;
 
-    @IsOptional()
-    @IsString()
-    language?: string | null;
+  @IsString({ message: 'language phải là chuỗi' })
+  @IsOptional()
+  language?: string;
 
-    @IsOptional()
-    @IsNumber()
-    price?: number | null;
+  @IsNumber({}, { message: 'price phải là số' })
+  @Min(0, { message: 'price phải >= 0' })
+  price: number;
 
-    @IsOptional()
-    @IsNumber()
-    discount_price?: number | null;
+  @IsNumber({}, { message: 'discount_price phải là số' })
+  @Min(0, { message: 'discount_price phải >= 0' })
+  @IsOptional()
+  discount_price?: number;
 
-    @IsOptional()
-    @IsString()
-    thumbnail?: string | null;
+  @IsEnum(CourseStatus, { message: 'status không hợp lệ' })
+  @IsOptional()
+  status?: CourseStatus;
 
-    @IsOptional()
-    @IsInt()
-    complete_at?: number | null;
+  @IsInt({ message: 'parent_course_id phải là số nguyên' })
+  @IsOptional()
+  parent_course_id?: number;
 
-    @IsOptional()
-    @IsInt()
-    status?: number | null;
+  @IsBoolean({ message: 'is_ai_generated phải là boolean' })
+  @IsOptional()
+  is_ai_generated?: boolean;
 
-    @IsOptional()
-    what_you_will_learn?: any;
+  @IsBoolean({ message: 'ai_flagged phải là boolean' })
+  @IsOptional()
+  ai_flagged?: boolean;
 
-    @IsOptional()
-    requirements?: any;
+  @IsString({ message: 'review_notes phải là chuỗi' })
+  @IsOptional()
+  review_notes?: string;
 
-    @IsOptional()
-    target_audience?: any;
+  @IsString({ message: 'thumbnail_url phải là chuỗi' })
+  @IsOptional()
+  thumbnail_url?: string;
+
+  @IsBoolean({ message: 'allow_preview phải là boolean' })
+  @IsOptional()
+  allow_preview?: boolean;
+
+  @IsOptional()
+  requirements?: any;
+
+  @IsOptional()
+  what_you_will_learn?: any;
+}
+
+export class UpdateCourseDto {
+  @IsInt({ message: 'category_id phải là số nguyên' })
+  @IsOptional()
+  category_id?: number;
+
+  @IsString({ message: 'title phải là chuỗi' })
+  @IsOptional()
+  title?: string;
+
+  @IsString({ message: 'slug phải là chuỗi' })
+  @IsOptional()
+  slug?: string;
+
+  @IsString({ message: 'short_description phải là chuỗi' })
+  @IsOptional()
+  short_description?: string;
+
+  @IsString({ message: 'description phải là chuỗi' })
+  @IsOptional()
+  description?: string;
+
+  @IsString({ message: 'level phải là chuỗi' })
+  @IsOptional()
+  level?: string;
+
+  @IsString({ message: 'language phải là chuỗi' })
+  @IsOptional()
+  language?: string;
+
+  @IsNumber({}, { message: 'price phải là số' })
+  @Min(0, { message: 'price phải >= 0' })
+  @IsOptional()
+  price?: number;
+
+  @IsNumber({}, { message: 'discount_price phải là số' })
+  @Min(0, { message: 'discount_price phải >= 0' })
+  @IsOptional()
+  discount_price?: number;
+
+  @IsEnum(CourseStatus, { message: 'status không hợp lệ' })
+  @IsOptional()
+  status?: CourseStatus;
+
+  @IsBoolean({ message: 'ai_flagged phải là boolean' })
+  @IsOptional()
+  ai_flagged?: boolean;
+
+  @IsString({ message: 'review_notes phải là chuỗi' })
+  @IsOptional()
+  review_notes?: string;
+
+  @IsString({ message: 'thumbnail_url phải là chuỗi' })
+  @IsOptional()
+  thumbnail_url?: string;
+
+  @IsBoolean({ message: 'allow_preview phải là boolean' })
+  @IsOptional()
+  allow_preview?: boolean;
+
+  @IsOptional()
+  requirements?: any;
+
+  @IsOptional()
+  what_you_will_learn?: any;
+}
+
+
+export class CreateCourseReviewLogDto {
+  @IsInt({ message: 'course_id phải là số nguyên' })
+  course_id: number;
+
+  @IsInt({ message: 'admin_id phải là số nguyên' })
+  admin_id: number;
+
+  @IsBoolean({ message: 'is_ai_review phải là boolean' })
+  @IsOptional()
+  is_ai_review?: boolean;
+
+  @IsString({ message: 'action phải là chuỗi' })
+  action: string;
+
+  @IsString({ message: 'notes phải là chuỗi' })
+  @IsOptional()
+  notes?: string;
 }

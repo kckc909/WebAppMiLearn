@@ -1,7 +1,7 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { IoChevronForward, IoChevronBack } from "react-icons/io5";
 import { Outlet } from "react-router-dom";
-import SidebarButton from '../../components/SidebarLink'
+import SidebarButton from '../../components/ui/SidebarLink'
 import { student_routes } from '../page_routes'
 import { useAuth } from "../../contexts/AuthContext";
 const Student_LogedInLayout = () => {
@@ -65,9 +65,8 @@ const Student_LogedInLayout = () => {
             <nav className="flex-1 p-3 overflow-y-auto space-y-1">
                 <SidebarButton to={student_routes.dashboard} icon="LayoutDashboard" label="Dashboard" isCollapsed={isCollapsed} />
                 <SidebarButton to={student_routes.my_courses} icon="BookOpen" label="Khóa học của tôi" isCollapsed={isCollapsed} />
-                <SidebarButton to={student_routes.my_classes} icon="School" label="Lớp học của tôi" isCollapsed={isCollapsed} />
+
                 <div className="my-3 border-t border-slate-200"></div>
-                <SidebarButton to={student_routes.schedule} icon="Calendar" label="Lịch học" isCollapsed={isCollapsed} />
                 <SidebarButton to={student_routes.certificates} icon="Award" label="Chứng chỉ" isCollapsed={isCollapsed} />
                 <SidebarButton to={student_routes.stats} icon="BarChart" label="Thống kê học tập" isCollapsed={isCollapsed} />
                 <div className="my-3 border-t border-slate-200"></div>

@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaClient, accounts_role } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -13,7 +13,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     async onModuleInit() {
         await this.$connect();
-        console.log('Prisma connected');
         
         // Chỉ chạy 1 lần duy nhất
         if (!PrismaService.superAdminChecked) {
@@ -29,25 +28,25 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     private async ensureSuperAdmin() {
         try {
-            // Check if any superadmin exists (by username OR email OR role)
-            const admin = await this.accounts.findFirst({
+            // Check if any superadmin exists
+            const superadmin = await this.users.findFirst({
                 where: {
                     OR: [
                         { username: 'superadmin' },
                         { email: 'superadmin@milearn.com' },
-                        { role: accounts_role.SUPER_ADMIN }
+                        { role: 'SUPER_ADMIN' }
                     ]
                 }
             });
 
-            if (!admin) {
-                await this.accounts.create({
+            if (!superadmin) {
+                await this.users.create({
                     data: {
                         username: 'superadmin',
                         full_name: 'Super Administrator',
                         email: 'superadmin@milearn.com',
                         password_hash: await bcrypt.hash('123456', 10),
-                        role: accounts_role.SUPER_ADMIN,
+                        role: 'SUPER_ADMIN',
                         status: 1,
                         email_verified: true,
                     },
@@ -59,7 +58,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
                 console.log('✅ SuperAdmin account already exists');
             }
         } catch (error) {
-            console.error('❌ Error ensuring SuperAdmin:', error.message);
+            console.error('❌ Failed to ensure superadmin account:', error);
         }
     }
 }

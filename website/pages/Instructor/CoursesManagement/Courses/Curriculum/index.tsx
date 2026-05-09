@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft,
@@ -12,9 +12,37 @@ import {
     FileText
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useCurriculum } from '../../../../../hooks/useApi';
+// Custom hook for curriculum
+const useCurriculum = (courseId: number) => {
+    const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchCurriculum = async () => {
+        try {
+            const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
+            const response = await fetch(`${API_BASE_URL}/api/sections/course/${courseId}`);
+            if (response.ok) {
+                const result = await response.json();
+                setData(Array.isArray(result) ? result : (result.data || []));
+            } else {
+                setError('Failed to fetch curriculum');
+            }
+        } catch (err: any) {
+            setError(err.message || 'Failed to fetch curriculum');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchCurriculum();
+    }, [courseId]);
+
+    return { data, loading, error, refetch: fetchCurriculum };
+};
 import { Loader2 } from 'lucide-react';
-import { ErrorState, EmptyState } from '../../../../../components/DataStates';
+import { ErrorState, EmptyState } from '../../../../../components/data_screen/DataStates';
 import { instructor_routes } from '../../../../page_routes';
 import {
     DndContext,
@@ -39,7 +67,7 @@ const CurriculumPage = () => {
     const navigate = useNavigate();
 
     // Fetch curriculum data via hook -> API -> datasource
-    const { data: sections, loading, error, refetch } = useCurriculum(courseId!);
+    const { data: sections, loading, error, refetch } = useCurriculum(parseInt(courseId!));
 
     const [expandedSections, setExpandedSections] = useState<number[]>([]);
     const [localSections, setLocalSections] = useState<any[]>([]);
@@ -86,7 +114,7 @@ const CurriculumPage = () => {
 
             // Update all sections with new order
             const updatePromises = newSections.map((section, index) =>
-                fetch(`${API_BASE_URL}/course-sections/${section.id}`, {
+                fetch(`${API_BASE_URL}/api/sections/${section.id}`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
@@ -111,7 +139,7 @@ const CurriculumPage = () => {
         try {
             // Call API to create new section in DB
             const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/course-sections`, {
+            const response = await fetch(`${API_BASE_URL}/api/sections`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -129,7 +157,7 @@ const CurriculumPage = () => {
                 toast.success('Đã tạo chương mới');
 
                 // Create a default lesson in the new section
-                const lessonResponse = await fetch(`${API_BASE_URL}/lessons`, {
+                const lessonResponse = await fetch(`${API_BASE_URL}/api/lessons`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -173,7 +201,7 @@ const CurriculumPage = () => {
             // Call API to create new lesson in DB
             const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
             const section = sections?.find(s => s.id === sectionId);
-            const response = await fetch(`${API_BASE_URL}/lessons`, {
+            const response = await fetch(`${API_BASE_URL}/api/lessons`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -226,7 +254,7 @@ const CurriculumPage = () => {
             // Section has no lessons, create a temporary lesson first
             try {
                 const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-                const response = await fetch(`${API_BASE_URL}/lessons`, {
+                const response = await fetch(`${API_BASE_URL}/api/lessons`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -275,7 +303,7 @@ const CurriculumPage = () => {
 
         try {
             const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/course-sections/${sectionId}`, {
+            const response = await fetch(`${API_BASE_URL}/api/sections/${sectionId}`, {
                 method: 'DELETE',
             });
 
@@ -301,7 +329,7 @@ const CurriculumPage = () => {
 
         try {
             const API_BASE_URL = import.meta.env.VITE_BACK_END_API_PATH || 'http://localhost:4000';
-            const response = await fetch(`${API_BASE_URL}/lessons/${lessonId}`, {
+            const response = await fetch(`${API_BASE_URL}/api/lessons/${lessonId}`, {
                 method: 'DELETE',
             });
 

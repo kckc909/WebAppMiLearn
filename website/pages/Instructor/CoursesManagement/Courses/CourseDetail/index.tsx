@@ -1,226 +1,184 @@
-﻿import React, { useState, useEffect } from 'react';
+/**
+ * Course Detail Page - Instructor Course Management
+ * Manages course information, curriculum, students, reviews, and revenue
+ */
+
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useCourse, useCurriculum } from '../../../../../hooks/useApi';
-import { TabType, CourseState, API_BASE_URL } from './types';
-import { CourseHeader } from './CourseHeader';
-import { CourseAlerts } from './CourseAlerts';
-import { TabNavigation } from './TabNavigation';
-import { OverviewTab } from './OverviewTab';
-import { CurriculumTab } from './CurriculumTab';
-import { StudentsTab } from './StudentsTab';
-import { ReviewsTab } from './ReviewsTab';
-import { RevenueTab } from './RevenueTab';
 
-const CourseOverviewPage: React.FC = () => {
-    const { courseId } = useParams();
-    const [isSaving, setIsSaving] = useState(false);
-    const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
-    const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
-    const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+// API imports
+import { coursesApi } from '../../../../../api/courses.api';
 
-    // Tab state
-    const [activeTab, setActiveTab] = useState<TabType>('overview');
-    const [expandedSections, setExpandedSections] = useState<number[]>([]);
+// Utility imports
+import { getStorageUrl } from '@/utils/storageUrl';
 
-    // Stats data state
-    const [enrollmentsData, setEnrollmentsData] = useState<any[]>([]);
-    const [enrollmentsLoading, setEnrollmentsLoading] = useState(false);
-    const [enrollmentsError, setEnrollmentsError] = useState<string | null>(null);
+// Type imports
+import { TabType, CourseState } from '@/types/course-detail.types';
 
-    const [reviewsData, setReviewsData] = useState<any[]>([]);
-    const [reviewsLoading, setReviewsLoading] = useState(false);
-    const [reviewsError, setReviewsError] = useState<string | null>(null);
+// Hook imports
+import {
+    useCourse,
+    useCourseSections,
+    useLazyCourseEnrollments,
+    useLazyCourseReviews,
+    useLazyCourseRevenue,
+    useCourseUpdate
+} from '../../../../../hooks/useCourse';
 
-    const [revenueData, setRevenueData] = useState<any[]>([]);
-    const [revenueLoading, setRevenueLoading] = useState(false);
-    const [revenueError, setRevenueError] = useState<string | null>(null);
+// Component imports
+import { CourseHeader } from './components/CourseHeader';
+import { CourseAlerts } from './components/CourseAlerts';
+import { TabNavigation } from './components/TabNavigation';
+import { OverviewTab } from './components/OverviewTab';
+import { CurriculumTab } from './components/CurriculumTab';
+import { StudentsTab } from './components/StudentsTab';
+import { ReviewsTab } from './components/ReviewsTab';
+import { RevenueTab } from './components/RevenueTab';
+import { Course } from '../../../../../types/course-detail.types'
 
-    const { data: courseData, loading, error, refetch } = useCourse(Number(courseId));
-    const { data: curriculumData, loading: curriculumLoading, error: curriculumError, refetch: refetchCurriculum } = useCurriculum(courseId!);
-
-    // Local state for editing
+// Utility functions
+const useCourseDetailState = (courseData: Course | null, thumbnailFile: File | null) => {
     const [course, setCourse] = useState<CourseState>({
         title: '',
-        short_description: '',
         description: '',
+        short_description: '',
         category_id: null,
         level: 'ALL_LEVELS',
+        language: 'Vietnamese',
         price: 0,
         discount_price: 0,
-        thumbnail: '',
+        thumbnail_url: '',
         what_you_will_learn: [],
         requirements: [],
-        target_audience: [],
     });
-
-    // Fetch functions
-    const fetchEnrollments = async () => {
-        setEnrollmentsLoading(true);
-        setEnrollmentsError(null);
-        try {
-            const response = await fetch(`${API_BASE_URL}/course-enrollments/course/${courseId}`);
-            if (response.ok) {
-                const data = await response.json();
-                setEnrollmentsData(Array.isArray(data) ? data : (data.data || []));
-            } else {
-                setEnrollmentsError('Không thể tải dữ liệu học viên');
-            }
-        } catch (err) {
-            setEnrollmentsError('Lỗi kết nối server');
-        } finally {
-            setEnrollmentsLoading(false);
-        }
-    };
-
-    const fetchReviews = async () => {
-        setReviewsLoading(true);
-        setReviewsError(null);
-        try {
-            const response = await fetch(`${API_BASE_URL}/course-reviews/course/${courseId}`);
-            if (response.ok) {
-                const data = await response.json();
-                setReviewsData(Array.isArray(data) ? data : (data.data || []));
-            } else {
-                setReviewsError('Không thể tải dữ liệu đánh giá');
-            }
-        } catch (err) {
-            setReviewsError('Lỗi kết nối server');
-        } finally {
-            setReviewsLoading(false);
-        }
-    };
-
-    const fetchRevenue = async () => {
-        setRevenueLoading(true);
-        setRevenueError(null);
-        try {
-            const response = await fetch(`${API_BASE_URL}/transactions/course/${courseId}`);
-            if (response.ok) {
-                const data = await response.json();
-                setRevenueData(Array.isArray(data) ? data : (data.data || []));
-            } else {
-                setRevenueError('Không thể tải dữ liệu doanh thu');
-            }
-        } catch (err) {
-            setRevenueError('Lỗi kết nối server');
-        } finally {
-            setRevenueLoading(false);
-        }
-    };
-
-    // Fetch data when tab changes
-    useEffect(() => {
-        if (activeTab === 'students' && enrollmentsData.length === 0 && !enrollmentsLoading) {
-            fetchEnrollments();
-        } else if (activeTab === 'reviews' && reviewsData.length === 0 && !reviewsLoading) {
-            fetchReviews();
-        } else if (activeTab === 'revenue' && revenueData.length === 0 && !revenueLoading) {
-            fetchRevenue();
-        }
-    }, [activeTab]);
+    const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
 
     useEffect(() => {
         if (courseData) {
             setCourse({
-                ...courseData,
-                thumbnail: courseData.thumbnail_url,
+                title: courseData.title,
+                description: courseData.description || '',
+                short_description: courseData.short_description || '',
+                category_id: courseData.category_id,
+                level: courseData.level,
+                language: courseData.language,
+                price: courseData.price,
+                discount_price: courseData.discount_price || 0,
+                thumbnail_url: courseData.thumbnail_url || '',
                 what_you_will_learn: Array.isArray(courseData.what_you_will_learn) ? courseData.what_you_will_learn : [],
                 requirements: Array.isArray(courseData.requirements) ? courseData.requirements : [],
-                target_audience: Array.isArray(courseData.target_audience) ? courseData.target_audience : [],
             });
 
             if (!thumbnailFile && courseData.thumbnail_url) {
-                setThumbnailPreview(courseData.thumbnail_url);
+                setThumbnailPreview(getStorageUrl(courseData.thumbnail_url));
             }
         }
     }, [courseData, thumbnailFile]);
 
-    const handleSave = async () => {
-        setIsSaving(true);
-        try {
-            let thumbnailUrl = course.thumbnail;
+    return { course, setCourse, thumbnailPreview, setThumbnailPreview };
+};
 
-            if (thumbnailFile) {
-                setIsUploadingThumbnail(true);
-                try {
-                    const formData = new FormData();
-                    formData.append('file', thumbnailFile);
+const CourseDetailPage: React.FC = () => {
+    const { courseId } = useParams<{ courseId: string }>();
 
-                    const uploadResponse = await fetch(`${API_BASE_URL}/api/upload/thumbnail`, {
-                        method: 'POST',
-                        body: formData,
-                    });
+    // State management
+    const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+    const [activeTab, setActiveTab] = useState<TabType>('overview');
+    const [expandedSections, setExpandedSections] = useState<number[]>([]);
 
-                    if (uploadResponse.ok) {
-                        const uploadData = await uploadResponse.json();
-                        thumbnailUrl = uploadData.file?.url || uploadData.url;
-                        toast.success('Đã tải ảnh lên thành công!');
-                    } else {
-                        toast.error('Không thể tải ảnh lên');
-                        setIsSaving(false);
-                        setIsUploadingThumbnail(false);
-                        return;
-                    }
-                } catch (uploadError) {
-                    console.error('Upload error:', uploadError);
-                    toast.error('Có lỗi xảy ra khi tải ảnh');
-                    setIsSaving(false);
-                    setIsUploadingThumbnail(false);
-                    return;
-                } finally {
-                    setIsUploadingThumbnail(false);
-                }
+    // Custom hooks
+    const { data: courseData, loading, error, refetch } = useCourse(Number(courseId));
+    const {
+        data: curriculumData,
+        loading: curriculumLoading,
+        error: curriculumError,
+        refetch: refetchCurriculum
+    } = useCourseSections(Number(courseId!));
+
+    // Course state management
+    const { course, setCourse, thumbnailPreview, setThumbnailPreview } = useCourseDetailState(courseData, thumbnailFile);
+
+    // Course update hook
+    const { saveCourse, isSaving, isUploadingThumbnail } = useCourseUpdate({
+        courseId: Number(courseId),
+        onSuccess: () => {
+            setThumbnailFile(null);
+            if (thumbnailPreview && thumbnailPreview.startsWith('blob:')) {
+                URL.revokeObjectURL(thumbnailPreview);
             }
+            refetch();
+        }
+    });
 
-            const savePayload = {
-                id: Number(courseId),
-                title: course.title,
-                short_description: course.short_description,
-                description: course.description,
-                category_id: course.category_id,
-                level: course.level,
-                price: Number(course.price) || 0,
-                discount_price: Number(course.discount_price) || 0,
-                thumbnail: thumbnailUrl,
-                what_you_will_learn: course.what_you_will_learn,
-                requirements: course.requirements,
-                target_audience: course.target_audience,
-            };
+    // Lazy hooks for tab data
+    const {
+        data: enrollmentsData,
+        loading: enrollmentsLoading,
+        error: enrollmentsError,
+        fetchEnrollments
+    } = useLazyCourseEnrollments();
 
-            const response = await fetch(`${API_BASE_URL}/courses/${courseId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(savePayload),
-            });
+    const {
+        data: reviewsData,
+        loading: reviewsLoading,
+        error: reviewsError,
+        fetchReviews
+    } = useLazyCourseReviews();
 
-            if (response.ok) {
-                toast.success('Đã lưu thay đổi!');
-                setThumbnailFile(null);
-                setCourse({ ...course, thumbnail: thumbnailUrl });
+    const {
+        data: revenueData,
+        loading: revenueLoading,
+        error: revenueError,
+        fetchRevenue
+    } = useLazyCourseRevenue();
 
-                if (thumbnailPreview && thumbnailPreview.startsWith('blob:')) {
-                    URL.revokeObjectURL(thumbnailPreview);
-                }
-                setThumbnailPreview(thumbnailUrl);
-                refetch();
-            } else {
-                const errorData = await response.json();
-                toast.error(`Không thể lưu thay đổi: ${errorData.message || 'Unknown error'}`);
+    // Effects
+    useEffect(() => {
+        if (activeTab === 'students' && enrollmentsData.length === 0 && !enrollmentsLoading && courseId) {
+            fetchEnrollments(Number(courseId));
+        } else if (activeTab === 'reviews' && reviewsData.length === 0 && !reviewsLoading && courseId) {
+            fetchReviews(Number(courseId));
+        } else if (activeTab === 'revenue' && revenueData.length === 0 && !revenueLoading && courseId) {
+            fetchRevenue(Number(courseId));
+        }
+    }, [activeTab, enrollmentsData.length, enrollmentsLoading, reviewsData.length, reviewsLoading, revenueData.length, revenueLoading, fetchEnrollments, fetchReviews, fetchRevenue, courseId]);
+
+    // Event handlers
+    const handleSave = useCallback(async () => {
+        if (!courseId) return;
+
+        try {
+            const result = await saveCourse(course, thumbnailFile);
+            if (result?.success && result.thumbnailUrl) {
+                setCourse({ ...course, thumbnail_url: result.thumbnailUrl });
+                setThumbnailPreview(getStorageUrl(result.thumbnailUrl));
             }
         } catch (error) {
-            console.error('Save error:', error);
-            toast.error('Có lỗi xảy ra');
-        } finally {
-            setIsSaving(false);
+            // Error already handled in hook
         }
-    };
+    }, [course, courseId, thumbnailFile, saveCourse, setCourse, setThumbnailPreview]);
 
-    const handlePreview = () => {
-        window.open(`/courses/${courseId}`, '_blank');
-    };
+    // Wrapper functions for tab components
+    const handleFetchEnrollments = useCallback(() => {
+        if (courseId) fetchEnrollments(Number(courseId));
+    }, [courseId, fetchEnrollments]);
 
-    const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFetchReviews = useCallback(() => {
+        if (courseId) fetchReviews(Number(courseId));
+    }, [courseId, fetchReviews]);
+
+    const handleFetchRevenue = useCallback(() => {
+        if (courseId) fetchRevenue(Number(courseId));
+    }, [courseId, fetchRevenue]);
+
+    const handlePreview = useCallback(() => {
+        if (courseId) {
+            window.open(`/courses/${courseId}`, '_blank');
+        }
+    }, [courseId]);
+
+    const handleThumbnailChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
@@ -238,30 +196,50 @@ const CourseOverviewPage: React.FC = () => {
         setThumbnailFile(file);
         setThumbnailPreview(previewUrl);
         toast.success('Đã chọn ảnh. Nhấn "Lưu thay đổi" để cập nhật.');
-    };
+    }, []);
 
-    const handleRemoveThumbnail = () => {
+    const handleRemoveThumbnail = useCallback(() => {
         if (thumbnailPreview && thumbnailPreview.startsWith('blob:')) {
             URL.revokeObjectURL(thumbnailPreview);
         }
         setThumbnailFile(null);
         setThumbnailPreview(null);
-        setCourse({ ...course, thumbnail: '' });
-    };
+        setCourse({ ...course, thumbnail_url: '' });
+    }, [course, thumbnailPreview]);
 
+    // Loading states
     if (loading) {
-        return <div className="flex items-center justify-center h-64">�ang t?i...</div>;
+        return (
+            <div className="flex items-center justify-center h-64">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                <span className="ml-2">Đang tải...</span>
+            </div>
+        );
     }
 
     if (error) {
-        return <div className="text-red-500">L?i: {error}</div>;
+        return (
+            <div className="m-10 text-red-500 text-center">
+                <p className="text-lg font-semibold">Lỗi: {error}</p>
+                <button
+                    onClick={() => window.location.reload()}
+                    className="mt-4 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
+                >
+                    Thử lại
+                </button>
+            </div>
+        );
     }
 
-    if (!course) {
-        return <div className="text-gray-500">Không tìm thấy khóa học</div>;
+    if (!courseData) {
+        return (
+            <div className="flex items-center justify-center h-64 text-gray-500">
+                Không tìm thấy khóa học
+            </div>
+        );
     }
 
-    const isDisabled = course.status === 'PENDING';
+    const isDisabled = courseData.status === 'PENDING';
 
     return (
         <div className="p-6 lg:p-8 max-w-7xl mx-auto">
@@ -276,7 +254,7 @@ const CourseOverviewPage: React.FC = () => {
                 onRefetch={refetch}
             />
 
-            <CourseAlerts course={course} />
+            <CourseAlerts course={courseData} />
 
             <TabNavigation
                 activeTab={activeTab}
@@ -318,7 +296,7 @@ const CourseOverviewPage: React.FC = () => {
                     enrollmentsData={enrollmentsData}
                     enrollmentsLoading={enrollmentsLoading}
                     enrollmentsError={enrollmentsError}
-                    fetchEnrollments={fetchEnrollments}
+                    fetchEnrollments={handleFetchEnrollments}
                 />
             )}
 
@@ -328,7 +306,7 @@ const CourseOverviewPage: React.FC = () => {
                     reviewsData={reviewsData}
                     reviewsLoading={reviewsLoading}
                     reviewsError={reviewsError}
-                    fetchReviews={fetchReviews}
+                    fetchReviews={handleFetchReviews}
                 />
             )}
 
@@ -338,11 +316,11 @@ const CourseOverviewPage: React.FC = () => {
                     revenueData={revenueData}
                     revenueLoading={revenueLoading}
                     revenueError={revenueError}
-                    fetchRevenue={fetchRevenue}
+                    fetchRevenue={handleFetchRevenue}
                 />
             )}
         </div>
     );
 };
 
-export default CourseOverviewPage;
+export default CourseDetailPage;

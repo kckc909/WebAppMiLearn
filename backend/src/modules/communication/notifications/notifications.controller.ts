@@ -1,76 +1,71 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Put, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Notifications_Service } from "./notifications.service.js";
-import { NotificationsCreateForm, NotificationsUpdateForm } from "./notifications.dto.js";
-import { IdParam } from "../../../../types/types.pipe.js";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { NotificationsService } from './notifications.service.js';
+import {
+  CreateNotificationDto,
+  QueryNotificationDto,
+  UpdateNotificationDto,
+} from './notifications.dto.js';
 
-@Controller('notifications')
+@Controller('api/notifications')
+export class NotificationsController {
+  constructor(private readonly notificationsService: NotificationsService) {}
 
-export class Notifications_Controller {
-    constructor(
-        private readonly _service: Notifications_Service,
-    ) { }
+  @Get()
+  async getAllNotifications(@Query() query: QueryNotificationDto) {
+    return this.notificationsService.findAll(query);
+  }
 
-    @Get()
-    async getAll() {
+  @Get('unread-count/:userId')
+  async getUnreadCount(@Param('userId', ParseIntPipe) userId: number) {
+    return this.notificationsService.getUnreadCount(userId);
+  }
 
-        const notifications = await this._service.getAll();
+  @Get('stats/:userId')
+  async getStatsByUser(@Param('userId', ParseIntPipe) userId: number) {
+    return this.notificationsService.getStatsByUser(userId);
+  }
 
-        return { notifications };
+  @Get(':id')
+  async getNotificationById(@Param('id', ParseIntPipe) id: number) {
+    return this.notificationsService.findById(id);
+  }
 
-    }
+  @Post()
+  async createNotification(@Body() payload: CreateNotificationDto) {
+    return this.notificationsService.create(payload);
+  }
 
-    @Get(':id')
-    async getById(@Param('id') id: IdParam) {
+  @Put(':id')
+  async updateNotification(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() payload: UpdateNotificationDto,
+  ) {
+    return this.notificationsService.update(id, payload);
+  }
 
-        const notification = await this._service.getById(Number(id))
+  @Patch(':id/read')
+  async markNotificationAsRead(@Param('id', ParseIntPipe) id: number) {
+    return this.notificationsService.markAsRead(id);
+  }
 
-        return { notification };
+  @Patch('user/:userId/read-all')
+  async markAllAsRead(@Param('userId', ParseIntPipe) userId: number) {
+    return this.notificationsService.markAllAsRead(userId);
+  }
 
-    }
-
-    @Post()
-    async create(@Body() body: NotificationsCreateForm) {
-        try {
-            const created = await this._service.create(body)
-
-            return { created }
-
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
-
-    @Put(':id')
-    async update(@Param('id') id: string, @Body() body: NotificationsUpdateForm) {
-        try {
-
-            const updated = await this._service.update(Number(id), body)
-
-            return { updated }
-
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
-
-    @Delete(':id')
-    async delete(@Param() param: IdParam) {
-        try {
-            const deleted = await this._service.delete(param.id)
-
-            return { deleted };
-
-        }
-        catch (e) {
-
-            throw new BadRequestException("----- Error: ", e.message);
-
-        }
-    }
+  @Delete(':id')
+  async deleteNotification(@Param('id', ParseIntPipe) id: number) {
+    return this.notificationsService.delete(id);
+  }
 }
